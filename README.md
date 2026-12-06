@@ -26,7 +26,7 @@ Buying and selling at BU is spread across Facebook groups, Marketplace and group
 ## Features
 
 - Sign up with a verified @bu.edu email, and edit your profile
-- Post items, services, tickets and "Looking for" posts with a title, price, category and photos
+- Post items, services, tickets and "Looking for" posts with a title, price, category and photos. Photos are uploaded so every student can see them
 - Scan a textbook barcode to fill in the title, author and cover from Open Library
 - Browse, search and filter listings, and save the ones you like
 - Request a listing, which opens a chat with the owner and starts a deal
@@ -41,6 +41,7 @@ Buying and selling at BU is spread across Facebook groups, Marketplace and group
 - Kotlin and Jetpack Compose, Navigation Compose
 - MVVM: ViewModels expose UI state, screens are stateless, repositories hide where data comes from
 - Firebase Auth (verified @bu.edu email) and Cloud Firestore (listings, profiles, chats, deals, reviews)
+- Firebase Storage for listing photos, compressed on the phone before upload
 - Room for the offline listing cache
 - Open Library API through Retrofit, for book details from an ISBN
 - CameraX and ML Kit for barcode scanning
@@ -60,7 +61,6 @@ Buying and selling at BU is spread across Facebook groups, Marketplace and group
 
 The full trade loop works end to end: request, chat, deal, done, review. Planned before the final submission:
 
-- Photo upload to Firebase Storage, so other students can see photos taken on the phone
 - Notifications (the bell currently opens a placeholder screen)
 - Delete a chat, report a listing or user, and block a user
 - A message when a save is waiting for the connection
@@ -98,7 +98,7 @@ Rules, mappers and ViewModels are plain Kotlin and run against fake repositories
 | Deal sheet, chat and Chats list | `DealWindowUiStateTest`, `DealBarStatusTest`, `ChatViewModelDealTest`, `ChatViewModelTest`, `ChatsUiStateTest` |
 | Reviews | `ReviewRulesTest`, `FakeReviewRepositoryTest`, `ChatViewModelReviewTest` |
 | Room offline cache | `CachedListingRepositoryTest`, `ListingEntityMappersTest` |
-| Sign up, sign in, profiles, listings | `SignUpViewModelTest`, `LoginViewModelTest`, `EditProfileViewModelTest`, `NewListingViewModelTest`, `BrowseViewModelTest`, ... |
+| Sign up, sign in, profiles, listings, photo uploads | `SignUpViewModelTest`, `LoginViewModelTest`, `EditProfileViewModelTest`, `NewListingViewModelTest`, `BrowseViewModelTest`, ... |
 | Compose UI test | `androidTest/.../PostListingTest`: post a listing, empty form, save fails |
 
 ## Privacy and security
@@ -107,6 +107,7 @@ Rules, mappers and ViewModels are plain Kotlin and run against fake repositories
 - You can only change your own profile and listings. The other person in a finished deal can mark your listing sold, and nothing else (`isSoldInSharedChat`).
 - Saved listings are private, and a chat can only be read by its two people. Messages can be created but never edited.
 - Each person can review each finished deal once, with 1 to 5 stars and up to 300 characters (`isReviewOfMyFinishedDeal`).
+- `storage.rules` lets verified BU students view listing photos, and only lets you upload images under 5 MB into your own folder.
 - Deal changes run in a Firestore transaction through `DealRules`, and the UI disables actions that aren't allowed and says why.
 - `google-services.json` and `local.properties` are gitignored. Open Library needs no API key.
 - The camera is only used when scanning, and there are no payments in the app.
@@ -120,7 +121,7 @@ app/src/main/java/edu/bu/terriertrade/
   data/
     model/                 User, Listing, Chat, Message, Deal, Review, BookInfo
     repository/            interfaces the ViewModels depend on, plus DataError and observeUsers
-    firebase/              Firebase Auth and Firestore versions of the repositories, and the field mappers
+    firebase/              Firebase Auth, Firestore and Storage versions of the repositories, and the field mappers
     local/                 Room offline cache: ListingEntity, ListingDao, TerrierTradeDatabase,
                            and CachedListingRepository, which wraps the Firestore listings
     openlibrary/           Open Library book lookup
@@ -152,6 +153,7 @@ app/src/androidTest/java/edu/bu/terriertrade/
 
 docs/                      proposal, update slides and demo videos
 firestore.rules            Firestore security rules
+storage.rules              Firebase Storage security rules for listing photos
 ```
 
 ### How a screen is built

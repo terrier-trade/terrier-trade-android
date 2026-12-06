@@ -140,6 +140,58 @@ class NewListingViewModelTest {
         assertFalse(vm.uiState.isPosting)
     }
 
+    // Photo uploads
+
+    @Test
+    fun post_uploadFails_keepsFormAndSavesNothing() {
+        photos.error = "No connection. Check it and try again."
+        val vm = filledIn().apply { onPhotosPicked(listOf("content://photo/1")) }
+
+        vm.post { }
+
+        assertEquals(0, repo.createCalls)
+        assertEquals("No connection. Check it and try again.", vm.uiState.submitError)
+        assertFalse(vm.uiState.isPosting)
+        assertFalse(vm.uiState.isUploadingPhotos)
+        assertEquals(listOf("content://photo/1"), vm.uiState.photos)
+    }
+
+    @Test
+    fun post_webPhotos_areKeptWithoutUploading() {
+        val cover = "https://covers.openlibrary.org/b/id/1-M.jpg"
+        val vm = filledIn().apply { onPhotosPicked(listOf(cover, "content://photo/2")) }
+
+        vm.post { }
+
+        // Only the phone photo is uploaded, and the order is kept
+        assertEquals(listOf("content://photo/2"), photos.uploaded)
+        assertEquals(listOf(cover, "https://photos.test/1.jpg"), repo.lastCreated!!.photoUrls)
+    }
+
+    @Test
+    fun post_tryAgainAfterSaveFails_doesNotUploadTwice() {
+        repo.createResult = Result.failure(Exception("No connection"))
+        val vm = filledIn().apply { onPhotosPicked(listOf("content://photo/1")) }
+
+        vm.post { }
+        // The photo went up before the save failed, so the form now holds its URL
+        assertEquals(listOf("https://photos.test/1.jpg"), vm.uiState.photos)
+
+        repo.createResult = Result.success("new-1")
+        vm.post { }
+
+        assertEquals(1, photos.uploaded.size)
+        assertEquals(listOf("https://photos.test/1.jpg"), repo.lastCreated!!.photoUrls)
+    }
+
+    @Test
+    fun post_withoutPhonePhotos_skipsTheUploadStep() {
+        filledIn().post { }
+
+        assertTrue(photos.uploaded.isEmpty())
+        assertEquals(1, repo.createCalls)
+    }
+
     // Textbook scan
 
     @Test
