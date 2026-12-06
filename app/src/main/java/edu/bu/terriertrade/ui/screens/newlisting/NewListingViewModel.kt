@@ -16,6 +16,7 @@ import edu.bu.terriertrade.data.model.PriceUnit
 import edu.bu.terriertrade.data.model.ServiceMode
 import edu.bu.terriertrade.data.repository.BookLookup
 import edu.bu.terriertrade.data.repository.ListingRepository
+import edu.bu.terriertrade.data.repository.PhotoUploader
 import edu.bu.terriertrade.di.appContainer
 import edu.bu.terriertrade.util.Isbn
 import kotlinx.coroutines.launch
@@ -23,11 +24,12 @@ import kotlinx.coroutines.launch
 /**
  * Holds the New listing form for all four post types, checks it, and saves it through ListingRepository.
  * Scanning a textbook barcode looks the book up with BookLookup and fills in the form.
- * TODO(photos): upload photos to storage and save their URLs. For now the picked Uris are saved as they are.
+ * Photos picked on the phone are uploaded with PhotoUploader first, so the listing saves their web URLs.
  */
 class NewListingViewModel(
     private val listingRepository: ListingRepository,
     private val bookLookup: BookLookup,
+    private val photoUploader: PhotoUploader,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
@@ -181,14 +183,26 @@ class NewListingViewModel(
 
     // Posting
 
-    /** Saves the listing when the form is OK, then clears the form and reports the new id. */
+    /** Uploads the phone photos, saves the listing when the form is OK, then clears the form and reports the new id. */
     fun post(onPosted: (listingId: String) -> Unit) {
         if (uiState.isPosting || !validate()) return
         val form = uiState
-        uiState = form.copy(isPosting = true, submitError = null)
-        val listing = form.toListing()
+        val needsUpload = form.type.allowsPhotos && form.photos.any { !it.isWebUrl() }
+        uiState = form.copy(isPosting = true, isUploadingPhotos = needsUpload, submitError = null)
 
         viewModelScope.launch {
+            val photoUrls = uploadPhotos(form).getOrElse { error ->
+                // Keep the form so the student can try again
+                uiState = uiState.copy(
+                    isPosting = false,
+                    isUploadingPhotos = false,
+                    submitError = error.message ?: PHOTOS_FAILED_MESSAGE,
+                )
+                return@launch
+            }
+            uiState = uiState.copy(isUploadingPhotos = false)
+            val listing = form.toListing(photoUrls)
+
             listingRepository.createListing(listing)
                 .onSuccess { id ->
                     uiState = NewListingUiState(
@@ -206,6 +220,26 @@ class NewListingViewModel(
                     )
                 }
         }
+    }
+
+    /**
+     * Uploads each photo picked on the phone, in order, and returns the web URLs.
+     * Web photos like an Open Library cover are kept as they are.
+     * Each uploaded photo is swapped for its URL in the form, so Try again doesn't upload it twice.
+     */
+    private suspend fun uploadPhotos(form: NewListingUiState): Result<List<String>> {
+        if (!form.type.allowsPhotos) return Result.success(emptyList())
+        val urls = mutableListOf<String>()
+        for (photo in form.photos) {
+            if (photo.isWebUrl()) {
+                urls += photo
+                continue
+            }
+            val url = photoUploader.upload(photo).getOrElse { return Result.failure(it) }
+            uiState = uiState.copy(photos = uiState.photos.map { if (it == photo) url else it })
+            urls += url
+        }
+        return Result.success(urls)
     }
 
     /** Shows an error under every field that's wrong for this post type. Returns true when the form is OK. */
@@ -260,7 +294,7 @@ class NewListingViewModel(
     }
 
     /** Turns the form into a Listing. Details without their own Listing field go at the start of the description. */
-    private fun NewListingUiState.toListing(): Listing {
+    private fun NewListingUiState.toListing(photoUrls: List<String>): Listing {
         // TODO(model): Listing has no author, section or platform fields yet, so they start the description.
         val details = when (type) {
             ListingType.ITEM -> author.trim().takeIf { isBook && it.isNotEmpty() }?.let { "By $it" }
@@ -289,7 +323,7 @@ class NewListingViewModel(
                 type == ListingType.SERVICE && serviceMode == ServiceMode.ONLINE -> "Online"
                 else -> meetSpot.orEmpty()
             },
-            photoUrls = photos.takeIf { type.allowsPhotos }.orEmpty(),
+            photoUrls = photoUrls,
             isbn = isbn.takeIf { isBook },
             eventDateMillis = eventDateMillis.takeIf { type == ListingType.TICKET },
             quantity = quantity.takeIf { type == ListingType.TICKET },
@@ -304,6 +338,7 @@ class NewListingViewModel(
         const val MAX_DESCRIPTION_LENGTH = 500
         const val FIX_FIELDS_MESSAGE = "Some details are missing. Check the fields marked in red above."
         const val SCAN_FILLED_MESSAGE = "Title and author filled in from Open Library. You can still edit them."
+        const val PHOTOS_FAILED_MESSAGE = "Couldn't upload your photos. Try again."
 
         /** The categories offered for each post type. Tickets are always TICKETS, so they don't pick one. */
         fun categoriesFor(type: ListingType): List<Category> = when (type) {
@@ -320,7 +355,9 @@ class NewListingViewModel(
         val inPersonMeetSpots: List<String> = MeetSpots.all.filterNot { it == "Online" }
 
         val Factory = viewModelFactory {
-            initializer { NewListingViewModel(appContainer.listingRepository, appContainer.bookLookup) }
+            initializer {
+                NewListingViewModel(appContainer.listingRepository, appContainer.bookLookup, appContainer.photoUploader)
+            }
         }
     }
 }
@@ -328,3 +365,6 @@ class NewListingViewModel(
 /** Items and services show photos. Tickets and wanted notes don't. */
 val ListingType.allowsPhotos: Boolean
     get() = this == ListingType.ITEM || this == ListingType.SERVICE
+
+/** Photos already on the web (book covers, uploaded photos) don't need uploading. */
+private fun String.isWebUrl(): Boolean = startsWith("https://") || startsWith("http://")

@@ -16,8 +16,6 @@ import kotlinx.coroutines.tasks.await
  * and only the owner create or edit.
  *
  * The field mapping is in FirestoreMappers (Listing.toMap and listingFromMap).
- * TODO(photos): only http(s) photo URLs are saved. Photos picked on the phone need uploading
- * to Firebase Storage first, which is a separate step.
  */
 class FirestoreListingRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),

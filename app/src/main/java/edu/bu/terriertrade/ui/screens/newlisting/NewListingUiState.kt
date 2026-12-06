@@ -59,6 +59,8 @@ data class NewListingUiState(
     /** Shown at the top after a successful post, until the student starts a new one. */
     val postedMessage: String? = null,
     val isPosting: Boolean = false,
+    /** True while phone photos are uploading, before the listing itself is saved. */
+    val isUploadingPhotos: Boolean = false,
 
     // Textbook scanning
     val showScanner: Boolean = false,

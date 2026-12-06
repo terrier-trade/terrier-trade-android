@@ -8,6 +8,7 @@ import edu.bu.terriertrade.data.model.ServiceMode
 import edu.bu.terriertrade.testing.MainDispatcherRule
 import edu.bu.terriertrade.testing.TestBookLookup
 import edu.bu.terriertrade.testing.TestListingRepository
+import edu.bu.terriertrade.testing.TestPhotoUploader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,12 +27,13 @@ class NewListingViewModelTest {
 
     private val repo = TestListingRepository()
     private val books = TestBookLookup()
+    private val photos = TestPhotoUploader()
 
     /** A fixed "now" so ticket dates don't depend on when the test runs. */
     private val now = 1_800_000_000_000L
     private val tomorrow = now + 24 * 60 * 60 * 1000L
 
-    private fun filledIn() = NewListingViewModel(repo, books).apply {
+    private fun filledIn() = NewListingViewModel(repo, books, photos).apply {
         onTitleChange("  Desk chair ")
         onPriceChange("40")
         onDescriptionChange("Adjustable height")
@@ -44,7 +46,7 @@ class NewListingViewModelTest {
 
     @Test
     fun emptyForm_showsEveryError() {
-        val vm = NewListingViewModel(repo, books)
+        val vm = NewListingViewModel(repo, books, photos)
         assertFalse(vm.validate())
         with(vm.uiState) {
             assertEquals("Give your listing a title", titleError)
@@ -70,7 +72,7 @@ class NewListingViewModelTest {
 
     @Test
     fun editingAField_clearsItsError() {
-        val vm = NewListingViewModel(repo, books)
+        val vm = NewListingViewModel(repo, books, photos)
         vm.validate()
         vm.onTitleChange("Desk chair")
         assertNull(vm.uiState.titleError)
@@ -78,7 +80,7 @@ class NewListingViewModelTest {
 
     @Test
     fun photos_capAtFive_andRemoveWorks() {
-        val vm = NewListingViewModel(repo, books)
+        val vm = NewListingViewModel(repo, books, photos)
         vm.onPhotosPicked(listOf("a", "b", "c"))
         vm.onPhotosPicked(listOf("d", "e", "f", "g"))
         assertEquals(listOf("a", "b", "c", "d", "e"), vm.uiState.photos)
@@ -104,7 +106,9 @@ class NewListingViewModelTest {
         assertEquals(Category.FURNITURE, saved.category)
         assertEquals(Condition.GOOD, saved.condition)
         assertEquals("West Campus", saved.meetSpot)
-        assertEquals(listOf("content://photo/1"), saved.photoUrls)
+        // The phone photo is uploaded first, so the listing saves its web URL
+        assertEquals(listOf("https://photos.test/1.jpg"), saved.photoUrls)
+        assertEquals(listOf("content://photo/1"), photos.uploaded)
         assertEquals(NewListingUiState(postedMessage = "Posted! \"Desk chair\" is live."), vm.uiState)
     }
 
@@ -118,7 +122,7 @@ class NewListingViewModelTest {
 
     @Test
     fun post_invalidForm_doesNotSave() {
-        NewListingViewModel(repo, books).post { }
+        NewListingViewModel(repo, books, photos).post { }
         assertEquals(0, repo.createCalls)
     }
 
@@ -136,11 +140,63 @@ class NewListingViewModelTest {
         assertFalse(vm.uiState.isPosting)
     }
 
+    // Photo uploads
+
+    @Test
+    fun post_uploadFails_keepsFormAndSavesNothing() {
+        photos.error = "No connection. Check it and try again."
+        val vm = filledIn().apply { onPhotosPicked(listOf("content://photo/1")) }
+
+        vm.post { }
+
+        assertEquals(0, repo.createCalls)
+        assertEquals("No connection. Check it and try again.", vm.uiState.submitError)
+        assertFalse(vm.uiState.isPosting)
+        assertFalse(vm.uiState.isUploadingPhotos)
+        assertEquals(listOf("content://photo/1"), vm.uiState.photos)
+    }
+
+    @Test
+    fun post_webPhotos_areKeptWithoutUploading() {
+        val cover = "https://covers.openlibrary.org/b/id/1-M.jpg"
+        val vm = filledIn().apply { onPhotosPicked(listOf(cover, "content://photo/2")) }
+
+        vm.post { }
+
+        // Only the phone photo is uploaded, and the order is kept
+        assertEquals(listOf("content://photo/2"), photos.uploaded)
+        assertEquals(listOf(cover, "https://photos.test/1.jpg"), repo.lastCreated!!.photoUrls)
+    }
+
+    @Test
+    fun post_tryAgainAfterSaveFails_doesNotUploadTwice() {
+        repo.createResult = Result.failure(Exception("No connection"))
+        val vm = filledIn().apply { onPhotosPicked(listOf("content://photo/1")) }
+
+        vm.post { }
+        // The photo went up before the save failed, so the form now holds its URL
+        assertEquals(listOf("https://photos.test/1.jpg"), vm.uiState.photos)
+
+        repo.createResult = Result.success("new-1")
+        vm.post { }
+
+        assertEquals(1, photos.uploaded.size)
+        assertEquals(listOf("https://photos.test/1.jpg"), repo.lastCreated!!.photoUrls)
+    }
+
+    @Test
+    fun post_withoutPhonePhotos_skipsTheUploadStep() {
+        filledIn().post { }
+
+        assertTrue(photos.uploaded.isEmpty())
+        assertEquals(1, repo.createCalls)
+    }
+
     // Textbook scan
 
     @Test
     fun scan_fillsInTheBook() {
-        val vm = NewListingViewModel(repo, books)
+        val vm = NewListingViewModel(repo, books, photos)
         vm.onScanClick()
         assertTrue(vm.uiState.showScanner)
 
@@ -162,7 +218,7 @@ class NewListingViewModelTest {
 
     @Test
     fun scan_invalidIsbn_staysOpenWithError() {
-        val vm = NewListingViewModel(repo, books)
+        val vm = NewListingViewModel(repo, books, photos)
         vm.onScanClick()
 
         vm.onIsbnScanned("12345")
@@ -175,7 +231,7 @@ class NewListingViewModelTest {
     @Test
     fun scan_bookNotFound_keepsFormAndWarns() {
         books.result = Result.failure(Exception("We couldn't find ISBN 9780262046305. Fill in the details yourself."))
-        val vm = NewListingViewModel(repo, books).apply { onTitleChange("My book") }
+        val vm = NewListingViewModel(repo, books, photos).apply { onTitleChange("My book") }
 
         vm.onIsbnScanned("9780262046305")
 
@@ -189,7 +245,7 @@ class NewListingViewModelTest {
 
     @Test
     fun post_scannedBook_savesIsbnAndAuthor() {
-        val vm = NewListingViewModel(repo, books).apply {
+        val vm = NewListingViewModel(repo, books, photos).apply {
             onIsbnScanned("9780262046305")
             onPriceChange("35")
             onDescriptionChange("Highlighting in ch. 2")
@@ -234,7 +290,7 @@ class NewListingViewModelTest {
 
     // Services
 
-    private fun serviceFilledIn() = NewListingViewModel(repo, books).apply {
+    private fun serviceFilledIn() = NewListingViewModel(repo, books, photos).apply {
         onTypeSelect(ListingType.SERVICE)
         onTitleChange("CS 330 tutoring")
         onPriceChange("20")
@@ -271,7 +327,7 @@ class NewListingViewModelTest {
 
     // Tickets
 
-    private fun ticketFilledIn() = NewListingViewModel(repo, books, now = { now }).apply {
+    private fun ticketFilledIn() = NewListingViewModel(repo, books,photos,  now = { now }).apply {
         onTypeSelect(ListingType.TICKET)
         onTitleChange("BU Hockey vs Boston College")
         onEventDateChange(tomorrow)
@@ -283,7 +339,7 @@ class NewListingViewModelTest {
 
     @Test
     fun ticket_emptyForm_showsTicketErrors() {
-        val vm = NewListingViewModel(repo, books, now = { now }).apply { onTypeSelect(ListingType.TICKET) }
+        val vm = NewListingViewModel(repo, books, photos, now = { now }).apply { onTypeSelect(ListingType.TICKET) }
         assertFalse(vm.validate())
         with(vm.uiState) {
             assertEquals("Enter the event", titleError)
@@ -335,7 +391,7 @@ class NewListingViewModelTest {
 
     @Test
     fun wanted_needsBudget_butNotMeetSpot() {
-        val vm = NewListingViewModel(repo, books).apply {
+        val vm = NewListingViewModel(repo, books, photos).apply {
             onTypeSelect(ListingType.WANTED)
             onTitleChange("Math tutor for MA 124")
             onCategorySelect(Category.TUTORING)
@@ -347,7 +403,7 @@ class NewListingViewModelTest {
 
     @Test
     fun wanted_post_savesBudgetAsPrice() {
-        val vm = NewListingViewModel(repo, books).apply {
+        val vm = NewListingViewModel(repo, books, photos).apply {
             onTypeSelect(ListingType.WANTED)
             onTitleChange("Math tutor for MA 124")
             onCategorySelect(Category.TUTORING)
