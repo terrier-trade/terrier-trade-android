@@ -3,6 +3,7 @@ package edu.bu.terriertrade.di
 import android.content.Context
 import edu.bu.terriertrade.data.firebase.FirebaseAuthRepository
 import edu.bu.terriertrade.data.firebase.FirebasePasswordReset
+import edu.bu.terriertrade.data.firebase.FirebasePhotoUploader
 import edu.bu.terriertrade.data.firebase.FirestoreChatRepository
 import edu.bu.terriertrade.data.firebase.FirestoreListingRepository
 import edu.bu.terriertrade.data.firebase.FirestoreReviewRepository
@@ -17,6 +18,7 @@ import edu.bu.terriertrade.data.repository.BookLookup
 import edu.bu.terriertrade.data.repository.ChatRepository
 import edu.bu.terriertrade.data.repository.ListingRepository
 import edu.bu.terriertrade.data.repository.PasswordReset
+import edu.bu.terriertrade.data.repository.PhotoUploader
 import edu.bu.terriertrade.data.repository.ReviewRepository
 import edu.bu.terriertrade.data.repository.SavedListingsRepository
 import edu.bu.terriertrade.data.repository.UserRepository
@@ -35,6 +37,7 @@ interface AppContainer {
     val reviewRepository: ReviewRepository
     val passwordReset: PasswordReset
     val bookLookup: BookLookup
+    val photoUploader: PhotoUploader
     val networkMonitor: NetworkMonitor
 }
 
@@ -69,6 +72,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
     override val passwordReset: PasswordReset = FirebasePasswordReset()
 
     override val bookLookup: BookLookup = OpenLibraryBookLookup()
+
+    override val photoUploader: PhotoUploader = FirebasePhotoUploader(context)
 
     override val networkMonitor: NetworkMonitor = NetworkMonitor(context.applicationContext)
 }
