@@ -67,6 +67,15 @@ class FirestoreChatRepository(
             .map { snap -> snap.documents.mapNotNull { messageFromMap(it.id, chatId, it.data) } }
             .catch { emit(emptyList()) }
 
+    override suspend fun messagesSince(chatId: String, after: Long): List<Message> =
+        chats.document(chatId).collection(MESSAGES)
+            .whereGreaterThan("createdAt", after)
+            .orderBy("createdAt", Query.Direction.ASCENDING)
+            .get()
+            .await()
+            .documents
+            .mapNotNull { messageFromMap(it.id, chatId, it.data) }
+
     override suspend fun sendMessage(chatId: String, text: String): Result<Unit> =
         firestoreResult("Couldn't send your message. Try again.") {
             val me = signedInUidOrThrow(auth)
