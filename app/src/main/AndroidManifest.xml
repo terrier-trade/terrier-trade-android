@@ -10,6 +10,9 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Android 13+ asks the student before the app can show notifications -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:name=".TerrierTradeApplication"
         android:allowBackup="true"
@@ -24,6 +27,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.TerrierTrade"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -32,6 +36,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Accept and Decline buttons on a "suggested changes" notification -->
+        <receiver
+            android:name=".notifications.DealActionReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

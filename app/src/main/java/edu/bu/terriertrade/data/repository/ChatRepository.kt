@@ -6,6 +6,7 @@ import edu.bu.terriertrade.data.model.DealItem
 import edu.bu.terriertrade.data.model.Listing
 import edu.bu.terriertrade.data.model.Message
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 /**
  * Chats, messages, requests and changes to the deal inside a chat.
@@ -19,6 +20,13 @@ interface ChatRepository {
 
     /** Messages in a chat, oldest first. */
     fun observeMessages(chatId: String): Flow<List<Message>>
+
+    /**
+     * Messages in a chat sent after [after], oldest first. One read, not a live listener.
+     * Used by notifications. The default reads every message; Firestore overrides it with a query.
+     */
+    suspend fun messagesSince(chatId: String, after: Long): List<Message> =
+        observeMessages(chatId).first().filter { it.createdAt > after }
 
     suspend fun sendMessage(chatId: String, text: String): Result<Unit>
 
