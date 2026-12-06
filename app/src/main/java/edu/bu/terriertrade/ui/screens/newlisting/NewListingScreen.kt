@@ -132,6 +132,13 @@ fun NewListingScreen(
             }
 
             TTErrorText(message = uiState.submitError)
+            if (uiState.isUploadingPhotos) {
+                Text(
+                    text = "Uploading photos…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             TTPrimaryButton(
                 text = uiState.postButtonText,
                 onClick = actions.onPost,

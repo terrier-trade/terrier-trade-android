@@ -18,6 +18,7 @@ import edu.bu.terriertrade.data.model.ListingType
 import edu.bu.terriertrade.data.repository.BookLookup
 import edu.bu.terriertrade.data.repository.DataError
 import edu.bu.terriertrade.data.repository.ListingRepository
+import edu.bu.terriertrade.data.repository.PhotoUploader
 import edu.bu.terriertrade.ui.theme.TerrierTradeTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -45,7 +46,11 @@ class PostListingTest {
 
     @Before
     fun showTheScreen() {
-        viewModel = NewListingViewModel(listingRepository = repository, bookLookup = NoBookLookup)
+        viewModel = NewListingViewModel(
+            listingRepository = repository,
+            bookLookup = NoBookLookup,
+            photoUploader = NoPhotoUploads,
+        )
         composeRule.setContent {
             TerrierTradeTheme {
                 NewListingRoute(onPosted = { id -> postedId = id }, viewModel = viewModel)
@@ -148,5 +153,10 @@ class PostListingTest {
     /** The book scan isn't part of these tests. */
     private object NoBookLookup : BookLookup {
         override suspend fun findByIsbn(isbn: String): Result<BookInfo> = Result.failure(DataError("Not used here"))
+    }
+
+    /** These tests post without photos, so nothing needs uploading. */
+    private object NoPhotoUploads : PhotoUploader {
+        override suspend fun upload(localUri: String): Result<String> = Result.success(localUri)
     }
 }
