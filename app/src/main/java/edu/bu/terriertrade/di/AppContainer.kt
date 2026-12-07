@@ -61,6 +61,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
     override val listingRepository: ListingRepository = CachedListingRepository(
         remote = FirestoreListingRepository(),
         dao = database.listingDao(),
+        // A lambda, because networkMonitor is created further down
+        isOnline = { networkMonitor.isOnlineNow() },
     )
 
     override val savedListingsRepository: SavedListingsRepository = FirestoreSavedListingsRepository()

@@ -24,10 +24,13 @@ import kotlin.coroutines.cancellation.CancellationException
  * - If Firestore fails and nothing is saved yet, the error reaches the ViewModel,
  *   so the screen shows its error state with Try again. If something is saved, it's shown instead.
  * - Writes go straight to Firestore. On success Room is updated too, so the change shows right away.
+ * - An empty answer from Firestore only clears what's saved when [isOnline] says the phone is online.
+ *   Offline, Firestore answers "empty" when it simply has nothing cached, so what's saved stays.
  */
 class CachedListingRepository(
     private val remote: ListingRepository,
     private val dao: ListingDao,
+    private val isOnline: () -> Boolean = { false },
 ) : ListingRepository {
 
     override fun observeActiveListings(): Flow<List<Listing>> = cacheFirst(
@@ -35,9 +38,17 @@ class CachedListingRepository(
         hasData = { it.isNotEmpty() },
         sync = { remoteIsEmpty ->
             remote.observeActiveListings().collect { fresh ->
-                // An empty answer while offline usually means Firestore had nothing cached,
-                // not that every listing is gone, so it never wipes what's saved here.
-                if (fresh.isNotEmpty()) dao.replaceActive(fresh.map { it.toEntity() }) else remoteIsEmpty()
+                when {
+                    fresh.isNotEmpty() -> dao.replaceActive(fresh.map { it.toEntity() })
+                    // Online, empty really means no listings are left (say the last one just sold), so forget the saved ones
+                    isOnline() -> {
+                        dao.replaceActive(emptyList())
+                        remoteIsEmpty()
+                    }
+                    // Offline, empty usually means Firestore had nothing cached, not that every listing is gone,
+                    // so what's saved stays
+                    else -> remoteIsEmpty()
+                }
             }
         },
     )
@@ -63,7 +74,15 @@ class CachedListingRepository(
         hasData = { it.isNotEmpty() },
         sync = { remoteIsEmpty ->
             remote.observeListingsByOwner(ownerId).collect { fresh ->
-                if (fresh.isNotEmpty()) dao.replaceOwner(ownerId, fresh.map { it.toEntity() }) else remoteIsEmpty()
+                when {
+                    fresh.isNotEmpty() -> dao.replaceOwner(ownerId, fresh.map { it.toEntity() })
+                    // Same rule as the Browse feed: only a real, online answer clears this student's saved listings
+                    isOnline() -> {
+                        dao.replaceOwner(ownerId, emptyList())
+                        remoteIsEmpty()
+                    }
+                    else -> remoteIsEmpty()
+                }
             }
         },
     )
