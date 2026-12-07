@@ -50,12 +50,22 @@ fun NewListingRoute(
     modifier: Modifier = Modifier,
     viewModel: NewListingViewModel = viewModel(factory = NewListingViewModel.Factory),
 ) {
-    // Android's photo picker: no storage permission needed.
+    val actions = listingFormActions(viewModel, onPost = { viewModel.post(onPosted) })
+    NewListingScreen(uiState = viewModel.uiState, actions = actions, modifier = modifier)
+    ListingScanner(viewModel)
+}
+
+/**
+ * The form's actions wired to [viewModel], with Android's photo picker (no storage permission needed).
+ * Shared by the New listing and Edit listing screens. [onPost] is what the main button does.
+ */
+@Composable
+internal fun listingFormActions(viewModel: NewListingViewModel, onPost: () -> Unit): NewListingActions {
     val pickPhotos = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(NewListingViewModel.MAX_PHOTOS),
     ) { uris -> viewModel.onPhotosPicked(uris.map { it.toString() }) }
 
-    val actions = NewListingActions(
+    return NewListingActions(
         onTypeSelect = viewModel::onTypeSelect,
         onTitleChange = viewModel::onTitleChange,
         onPriceChange = viewModel::onPriceChange,
@@ -73,17 +83,31 @@ fun NewListingRoute(
         onSectionChange = viewModel::onSectionChange,
         onQuantityChange = viewModel::onQuantityChange,
         onPlatformSelect = viewModel::onPlatformSelect,
-        onPost = { viewModel.post(onPosted) },
+        onPost = onPost,
     )
+}
 
-    NewListingScreen(uiState = viewModel.uiState, actions = actions, modifier = modifier)
-
-    if (viewModel.uiState.showScanner) {
+/** The textbook scanner, shown while the form asks for it. */
+@Composable
+internal fun ListingScanner(viewModel: NewListingViewModel) {
+    val uiState = viewModel.uiState
+    if (uiState.showScanner) {
         IsbnScannerDialog(
             onIsbn = viewModel::onIsbnScanned,
             onDismiss = viewModel::onScannerDismiss,
-            errorMessage = viewModel.uiState.scanMessage.takeIf { viewModel.uiState.scanFailed },
+            errorMessage = uiState.scanMessage.takeIf { uiState.scanFailed },
         )
+    }
+}
+
+/** The fields for the chosen post type. Each type has its own form file. */
+@Composable
+internal fun ListingFormFields(uiState: NewListingUiState, actions: NewListingActions) {
+    when (uiState.type) {
+        ListingType.ITEM -> ItemForm(uiState, actions)
+        ListingType.SERVICE -> ServiceForm(uiState, actions)
+        ListingType.TICKET -> TicketForm(uiState, actions)
+        ListingType.WANTED -> WantedForm(uiState, actions)
     }
 }
 
@@ -124,12 +148,7 @@ fun NewListingScreen(
 
             TypeSection(selected = uiState.type, onSelect = actions.onTypeSelect)
 
-            when (uiState.type) {
-                ListingType.ITEM -> ItemForm(uiState, actions)
-                ListingType.SERVICE -> ServiceForm(uiState, actions)
-                ListingType.TICKET -> TicketForm(uiState, actions)
-                ListingType.WANTED -> WantedForm(uiState, actions)
-            }
+            ListingFormFields(uiState, actions)
 
             TTErrorText(message = uiState.submitError)
             if (uiState.isUploadingPhotos) {

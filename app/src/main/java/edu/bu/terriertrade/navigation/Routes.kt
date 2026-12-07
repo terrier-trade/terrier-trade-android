@@ -24,10 +24,12 @@ object Routes {
     const val ARG_USER_ID = "userId"
 
     const val LISTING_DETAIL = "listing/{listingId}"
+    const val EDIT_LISTING = "edit_listing/{listingId}"
     const val CHAT = "chat/{chatId}"
     const val USER_PROFILE = "user/{userId}"
 
     fun listingDetail(listingId: String) = "listing/$listingId"
+    fun editListing(listingId: String) = "edit_listing/$listingId"
     fun chat(chatId: String) = "chat/$chatId"
     fun userProfile(userId: String) = "user/$userId"
 }

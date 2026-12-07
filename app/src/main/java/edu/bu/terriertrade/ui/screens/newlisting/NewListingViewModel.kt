@@ -44,6 +44,15 @@ class NewListingViewModel(
     // The listing being edited, as it was loaded. Null for a new post.
     private var editingOriginal: Listing? = null
 
+    // The form right after loading, so leaving the edit screen can ask before throwing edits away
+    private var loadedForm: NewListingUiState? = null
+
+    /** True when the student changed something since the listing loaded. Only used while editing. */
+    fun hasUnsavedChanges(): Boolean {
+        val loaded = loadedForm ?: return false
+        return uiState.content() != loaded.content()
+    }
+
     /** Switching type keeps what still makes sense (title, description) and resets the rest. */
     fun onTypeSelect(type: ListingType) {
         if (type == uiState.type || uiState.isEditing) return
@@ -200,6 +209,7 @@ class NewListingViewModel(
     fun startEditing(listingId: String) {
         if (uiState.editingListingId == listingId && uiState.loadError == null) return
         editingOriginal = null
+        loadedForm = null
         uiState = NewListingUiState(editingListingId = listingId, isLoadingListing = true)
 
         viewModelScope.launch {
@@ -217,8 +227,10 @@ class NewListingViewModel(
                 !listing.isActive ->
                     uiState = uiState.copy(isLoadingListing = false, loadError = "Sold or removed listings can't be edited.")
                 else -> {
+                    val form = listing.toForm()
                     editingOriginal = listing
-                    uiState = listing.toForm()
+                    loadedForm = form
+                    uiState = form
                 }
             }
         }
@@ -292,6 +304,7 @@ class NewListingViewModel(
             return
         }
         editingOriginal = updated
+        loadedForm = uiState
 
         // Saving again is harmless, so if the deal notes fail, Save changes doubles as the retry
         chatRepository.noteListingEdited(updated)
@@ -500,3 +513,23 @@ private fun Listing.toForm(): NewListingUiState {
             ?.let { label -> TicketPlatform.entries.firstOrNull { it.label == label } },
     )
 }
+
+/** Only what the student typed and picked, without errors, messages or loading flags. */
+private fun NewListingUiState.content() = NewListingUiState(
+    type = type,
+    title = title,
+    price = price,
+    priceUnit = priceUnit,
+    description = description,
+    category = category,
+    meetSpot = meetSpot,
+    photos = photos,
+    condition = condition,
+    author = author,
+    isbn = isbn,
+    serviceMode = serviceMode,
+    eventDateMillis = eventDateMillis,
+    section = section,
+    quantity = quantity,
+    platform = platform,
+)

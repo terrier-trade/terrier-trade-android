@@ -8,6 +8,7 @@ import androidx.navigation.navArgument
 import edu.bu.terriertrade.navigation.Routes
 import edu.bu.terriertrade.ui.screens.browse.BrowseRoute
 import edu.bu.terriertrade.ui.screens.listingdetail.ListingDetailRoute
+import edu.bu.terriertrade.ui.screens.newlisting.EditListingRoute
 import edu.bu.terriertrade.ui.screens.newlisting.NewListingRoute
 
 /** Browse, posting and the listing detail screen. */
@@ -37,5 +38,13 @@ fun NavGraphBuilder.listingScreens(navController: NavHostController) {
             onOpenChat = { chatId -> navController.navigate(Routes.chat(chatId)) },
             onSellerClick = { sellerId -> navController.navigate(Routes.userProfile(sellerId)) },
         )
+    }
+    composable(
+        route = Routes.EDIT_LISTING,
+        arguments = listOf(navArgument(Routes.ARG_LISTING_ID) { type = NavType.StringType }),
+    ) { entry ->
+        val listingId = entry.arguments?.getString(Routes.ARG_LISTING_ID).orEmpty()
+        // After saving, go back to the listing, which already shows the changes
+        EditListingRoute(listingId = listingId, onDone = { navController.popBackStack() })
     }
 }
