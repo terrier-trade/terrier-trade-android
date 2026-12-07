@@ -75,7 +75,9 @@ fun TTWantedNote(
                 style = MaterialTheme.typography.bodySmall,
                 color = textColor.copy(alpha = 0.7f),
             )
-            if (onHelp != null) {
+            if (post.isMine) {
+                TTTag(text = "Your post")
+            } else if (onHelp != null) {
                 TTSecondaryButton(text = "I can help", onClick = onHelp)
             }
         }

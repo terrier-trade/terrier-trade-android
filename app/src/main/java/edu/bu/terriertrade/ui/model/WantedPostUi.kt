@@ -7,4 +7,6 @@ data class WantedPostUi(
     val budgetLabel: String,
     val postedBy: String,
     val postedAgo: String,
+    /** True when the signed-in student posted it, so there's no "I can help" on their own note. */
+    val isMine: Boolean = false,
 )

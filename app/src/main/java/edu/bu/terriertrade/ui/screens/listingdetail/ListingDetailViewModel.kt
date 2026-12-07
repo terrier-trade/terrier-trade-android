@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import edu.bu.terriertrade.data.model.Listing
 import edu.bu.terriertrade.data.model.ListingStatus
 import edu.bu.terriertrade.data.model.User
+import edu.bu.terriertrade.data.repository.AuthRepository
 import edu.bu.terriertrade.data.repository.ChatRepository
 import edu.bu.terriertrade.data.repository.ListingRepository
 import edu.bu.terriertrade.data.repository.SavedListingsRepository
@@ -35,6 +36,7 @@ class ListingDetailViewModel(
     private val userRepository: UserRepository,
     private val savedRepository: SavedListingsRepository,
     private val chatRepository: ChatRepository,
+    private val authRepository: AuthRepository,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
@@ -78,13 +80,15 @@ class ListingDetailViewModel(
                 }
                 .collect { (listing, owner, saved) ->
                     currentListing = listing?.takeIf { it.status != ListingStatus.REMOVED }
-                    val shown = listing?.takeIf { it.status != ListingStatus.REMOVED }?.toListingUi(owner, now())
+                    val isMine = listing != null && listing.ownerId == authRepository.currentUserId.value
+                    val shown = currentListing?.toListingUi(owner, now())?.copy(isMine = isMine)
                     uiState = uiState.copy(
                         isLoading = false,
                         errorMessage = null,
                         listing = shown,
                         notFound = shown == null,
                         isFavorite = listingId in saved,
+                        canEdit = isMine && listing.isActive,
                     )
                 }
         }
@@ -102,6 +106,7 @@ class ListingDetailViewModel(
      */
     fun onRequest() {
         val listing = currentListing ?: return
+        if (uiState.listing?.isMine == true) return
         if (uiState.isRequesting) return // ignore double taps while saving
 
         uiState = uiState.copy(isRequesting = true, requestError = null)
@@ -139,6 +144,7 @@ class ListingDetailViewModel(
                     userRepository = appContainer.userRepository,
                     savedRepository = appContainer.savedListingsRepository,
                     chatRepository = appContainer.chatRepository,
+                    authRepository = appContainer.authRepository,
                 )
             }
         }

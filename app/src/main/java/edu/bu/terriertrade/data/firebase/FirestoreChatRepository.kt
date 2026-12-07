@@ -172,6 +172,25 @@ class FirestoreChatRepository(
             DealRules.cancel(deal)
         }
 
+    override suspend fun noteListingEdited(listing: Listing): Result<Unit> =
+        firestoreResult(EDIT_NOTE_FAILED) {
+            val me = signedInUidOrThrow(auth)
+            if (listing.ownerId != me) throw DataError("Only the owner can edit this listing.")
+
+            // Firestore can't search inside the deal's item list, so read my chats and check each deal here
+            val myChats = chats.whereArrayContains(FIELD_PARTICIPANTS, me).get().await()
+            myChats.documents
+                .filter { DealRules.involves(dealFromMap(it.get("deal")), listing.id) }
+                .forEach { chat ->
+                    changeDeal(chat.id, EDIT_NOTE_FAILED) { deal, _, _, _, _ ->
+                        DealRules.listingEdited(deal, listing.id, listing.title)
+                    }.getOrElse { error ->
+                        // The deal ended or dropped the listing a moment ago, so there's nothing to note
+                        if (error.message != DealRules.NOT_IN_DEAL) throw error
+                    }
+                }
+        }
+
     /**
      * One deal change as a transaction: read the latest deal (and its listings when [readListings]),
      * ask [decide] what to do, then save everything together, or nothing.
@@ -244,5 +263,6 @@ class FirestoreChatRepository(
         const val COLLECTION = "chats"
         private const val MESSAGES = "messages"
         private const val FIELD_PARTICIPANTS = "participantIds"
+        private const val EDIT_NOTE_FAILED = "Your listing was saved, but we couldn't tell the people in your deals. Try again."
     }
 }

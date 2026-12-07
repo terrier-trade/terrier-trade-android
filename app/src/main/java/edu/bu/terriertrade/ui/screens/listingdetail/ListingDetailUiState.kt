@@ -9,6 +9,8 @@ data class ListingDetailUiState(
     val errorMessage: String? = null,
     val listing: ListingUi? = null,
     val isFavorite: Boolean = false,
+    /** Your own listing and still live, so the screen offers Edit listing. */
+    val canEdit: Boolean = false,
     val notFound: Boolean = false,
     /** True while the request is being saved: the button shows a spinner and ignores taps. */
     val isRequesting: Boolean = false,

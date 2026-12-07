@@ -11,6 +11,7 @@ import edu.bu.terriertrade.data.model.Category
 import edu.bu.terriertrade.data.model.Listing
 import edu.bu.terriertrade.data.model.ListingType
 import edu.bu.terriertrade.data.model.User
+import edu.bu.terriertrade.data.repository.AuthRepository
 import edu.bu.terriertrade.data.repository.ChatRepository
 import edu.bu.terriertrade.data.repository.ListingRepository
 import edu.bu.terriertrade.data.repository.SavedListingsRepository
@@ -39,6 +40,7 @@ class BrowseViewModel(
     private val userRepository: UserRepository,
     private val savedRepository: SavedListingsRepository,
     private val chatRepository: ChatRepository,
+    private val authRepository: AuthRepository,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
@@ -72,10 +74,13 @@ class BrowseViewModel(
                     val (listings, owners) = feed
                     listingsById = listings.associateBy { it.id }
                     val time = now()
-                    allListings = listings.mapNotNull { it.toListingUi(owners[it.ownerId], time) }
+                    val me = authRepository.currentUserId.value
+                    allListings = listings.mapNotNull { listing ->
+                        listing.toListingUi(owners[listing.ownerId], time)?.copy(isMine = listing.ownerId == me)
+                    }
                     allWanted = listings
                         .filter { it.type == ListingType.WANTED }
-                        .map { it.toWantedPostUi(owners[it.ownerId], time) }
+                        .map { it.toWantedPostUi(owners[it.ownerId], time).copy(isMine = it.ownerId == me) }
                     uiState = uiState.copy(isLoading = false, errorMessage = null, favoriteIds = saved)
                     applyFilters()
                 }
@@ -192,6 +197,7 @@ class BrowseViewModel(
                     userRepository = appContainer.userRepository,
                     savedRepository = appContainer.savedListingsRepository,
                     chatRepository = appContainer.chatRepository,
+                    authRepository = appContainer.authRepository,
                 )
             }
         }

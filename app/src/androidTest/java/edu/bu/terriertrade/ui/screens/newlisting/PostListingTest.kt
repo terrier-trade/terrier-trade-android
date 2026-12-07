@@ -9,6 +9,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import edu.bu.terriertrade.data.fake.FakeAuthRepository
+import edu.bu.terriertrade.data.fake.FakeChatRepository
 import edu.bu.terriertrade.data.model.BookInfo
 import edu.bu.terriertrade.data.model.Category
 import edu.bu.terriertrade.data.model.Condition
@@ -50,6 +52,7 @@ class PostListingTest {
             listingRepository = repository,
             bookLookup = NoBookLookup,
             photoUploader = NoPhotoUploads,
+            chatRepository = FakeChatRepository(FakeAuthRepository()),
         )
         composeRule.setContent {
             TerrierTradeTheme {

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import edu.bu.terriertrade.ui.components.buttons.TTBackButton
+import edu.bu.terriertrade.ui.components.buttons.TTBackButtonStyle
 import edu.bu.terriertrade.ui.components.buttons.TTFavoriteButton
 import edu.bu.terriertrade.ui.components.buttons.TTPrimaryButton
 import edu.bu.terriertrade.ui.components.feedback.TTEmptyState
@@ -49,6 +52,7 @@ fun ListingDetailRoute(
     onBack: () -> Unit,
     onOpenChat: (chatId: String) -> Unit,
     onSellerClick: ((sellerId: String) -> Unit)? = null,
+    onEdit: (listingId: String) -> Unit = {},
     viewModel: ListingDetailViewModel = viewModel(factory = ListingDetailViewModel.Factory),
 ) {
     LaunchedEffect(listingId) { viewModel.load(listingId) }
@@ -69,6 +73,7 @@ fun ListingDetailRoute(
         onRequest = viewModel::onRequest,
         onSellerClick = onSellerClick,
         onRetry = viewModel::retry,
+        onEdit = { onEdit(listingId) },
     )
 }
 
@@ -82,6 +87,7 @@ fun ListingDetailScreen(
     modifier: Modifier = Modifier,
     onSellerClick: ((String) -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
+    onEdit: () -> Unit = {},
 ) {
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -123,6 +129,8 @@ fun ListingDetailScreen(
                 onToggleFavorite = onToggleFavorite,
                 onRequest = onRequest,
                 onSellerClick = onSellerClick,
+                canEdit = uiState.canEdit,
+                onEdit = onEdit,
             )
         }
     }
@@ -138,6 +146,8 @@ private fun ListingDetailContent(
     onToggleFavorite: () -> Unit,
     onRequest: () -> Unit,
     onSellerClick: ((String) -> Unit)?,
+    canEdit: Boolean,
+    onEdit: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -165,7 +175,7 @@ private fun ListingDetailContent(
                         .padding(Spacing.lg),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    TTBackButton(onClick = onBack)
+                    TTBackButton(onClick = onBack, style = TTBackButtonStyle.OnPhoto)
                     TTFavoriteButton(isFavorite = isFavorite, onToggle = onToggleFavorite, onPhoto = true)
                 }
             }
@@ -199,13 +209,28 @@ private fun ListingDetailContent(
         }
 
         TTBottomActions {
-            TTErrorText(message = requestError)
-            TTPrimaryButton(
-                text = "Request item",
-                onClick = onRequest,
-                loading = isRequesting,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            when {
+                listing.isMine && canEdit -> TTPrimaryButton(
+                    text = "Edit listing",
+                    onClick = onEdit,
+                    leadingIcon = Icons.Outlined.Edit,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                listing.isMine -> Text(
+                    text = "This listing has sold, so it can't be edited.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> {
+                    TTErrorText(message = requestError)
+                    TTPrimaryButton(
+                        text = "Request item",
+                        onClick = onRequest,
+                        loading = isRequesting,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
     }
 }

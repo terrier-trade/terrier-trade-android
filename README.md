@@ -27,6 +27,7 @@ Buying and selling at BU is spread across Facebook groups, Marketplace and group
 
 - Sign up with a verified @bu.edu email, and edit your profile
 - Post items, services, tickets and "Looking for" posts with a title, price, category and photos. Photos are uploaded so every student can see them
+- Edit your own listings. If one is in an open deal, the agreed price stays the same, the other person is told what changed, and both confirm the deal again
 - Scan a textbook barcode to fill in the title, author and cover from Open Library
 - Browse, search and filter listings, and save the ones you like
 - Request a listing, which opens a chat with the owner and starts a deal
@@ -100,6 +101,7 @@ Rules, mappers and ViewModels are plain Kotlin and run against fake repositories
 | Room offline cache | `CachedListingRepositoryTest`, `ListingEntityMappersTest` |
 | Sign up, sign in, profiles, listings, photo uploads | `SignUpViewModelTest`, `LoginViewModelTest`, `EditProfileViewModelTest`, `NewListingViewModelTest`, `BrowseViewModelTest`, ... |
 | Compose UI test | `androidTest/.../PostListingTest`: post a listing, empty form, save fails |
+| Editing listings | `EditListingViewModelTest`, `FakeChatRepositoryListingEditedTest`, plus the `listingEdited` tests in `DealRulesTest` |
 
 ## Privacy and security
 
@@ -139,8 +141,7 @@ app/src/main/java/edu/bu/terriertrade/
     components/            shared TT components, grouped by purpose:
                            buttons, inputs, selection, feedback, layout, listing, profile
     preview/               PreviewData and TTPreviewColumn, used only by @Preview functions
-    screens/               one package per screen: auth, browse, listingdetail, newlisting,
-                           chats, chat (with the deal and review sheets), profile, placeholder
+    screens/               one package per screen: auth, browse, listingdetail, newlisting (new and edit listing),
   util/                    email, password and ISBN checks, price and time formatting
 
 app/src/test/java/edu/bu/terriertrade/

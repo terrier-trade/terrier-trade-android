@@ -210,6 +210,18 @@ class FakeChatRepository(
     override suspend fun cancelDeal(chatId: String): Result<Unit> =
         changeDeal(chatId) { deal, _, _, _, _ -> DealRules.cancel(deal) }
 
+    override suspend fun noteListingEdited(listing: Listing): Result<Unit> {
+        val me = auth.currentUserId.value ?: return Result.failure(notSignedIn())
+        if (listing.ownerId != me) return Result.failure(DataError("Only the owner can edit this listing."))
+        chats.value
+            .filter { me in it.participantIds && DealRules.involves(it.deal, listing.id) }
+            .forEach { chat ->
+                changeDeal(chat.id) { deal, _, _, _, _ -> DealRules.listingEdited(deal, listing.id, listing.title) }
+                    .onFailure { return Result.failure(it) }
+            }
+        return Result.success(Unit)
+    }
+
     /** Same steps as the Firestore version, without the transaction: read, decide, then save. */
     private suspend fun changeDeal(
         chatId: String,

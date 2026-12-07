@@ -8,6 +8,7 @@ import edu.bu.terriertrade.data.model.ListingStatus
 import edu.bu.terriertrade.data.model.ListingType
 import edu.bu.terriertrade.data.model.MessageType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -255,5 +256,50 @@ class DealRulesTest {
     @Test
     fun cancel_withNoDeal_isBlocked() {
         assertEquals("There's no deal to cancel.", DealRules.cancel(null).reason())
+    }
+
+    // Listing edited --------------------------------------------------------------------------------
+
+    @Test
+    fun listingEdited_clearsDone_andKeepsPricesAndVersion() {
+        val samDone = deal.copy(doneBy = listOf(sam))
+
+        val change = DealRules.listingEdited(samDone, listingId = "l3", listingTitle = "Calculator").change()
+
+        // Sam has to confirm again with the new details
+        assertTrue(change.deal.doneBy.isEmpty())
+        // The agreed price and the version don't change
+        assertEquals(listOf(calculator), change.deal.items)
+        assertEquals(1, change.deal.version)
+        assertEquals(MessageType.ACTION, change.messageType)
+        assertEquals("updated \"Calculator\". Check the deal before finishing it.", change.messageText)
+    }
+
+    @Test
+    fun listingEdited_keepsWaitingChanges() {
+        // Sam suggested adding the lamp, and then its owner edits it
+        val waiting = deal.copy(pending = proposal(from = sam, items = listOf(calculator, lamp)))
+
+        val change = DealRules.listingEdited(waiting, listingId = "m1", listingTitle = "Lamp").change()
+
+        assertEquals(waiting.pending, change.deal.pending)
+    }
+
+    @Test
+    fun listingEdited_notInTheDeal_orNoDeal_isNotAllowed() {
+        val expected = "That listing isn't in this deal."
+
+        assertEquals(expected, DealRules.listingEdited(deal, listingId = "other", listingTitle = "Desk").reason())
+        assertEquals(expected, DealRules.listingEdited(null, listingId = "l3", listingTitle = "Desk").reason())
+    }
+
+    @Test
+    fun involves_checksItemsAndWaitingChanges() {
+        val waiting = deal.copy(pending = proposal(from = sam, items = listOf(calculator, lamp)))
+
+        assertTrue(DealRules.involves(deal, "l3"))
+        assertTrue(DealRules.involves(waiting, "m1"))
+        assertFalse(DealRules.involves(deal, "m1"))
+        assertFalse(DealRules.involves(null, "l3"))
     }
 }

@@ -15,7 +15,7 @@ import edu.bu.terriertrade.ui.preview.TTPreviewColumn
 
 /**
  * Heart button: red filled when favorited, grey outline when not.
- * Set [onPhoto] to put it on a white circle so it stands out on a picture.
+ * Set [onPhoto] to put it on a filled circle with a shadow, matching the back button on photos.
  */
 @Composable
 fun TTFavoriteButton(
@@ -27,9 +27,9 @@ fun TTFavoriteButton(
     val colors = MaterialTheme.colorScheme
     IconButton(
         onClick = onToggle,
-        modifier = modifier,
+        modifier = if (onPhoto) modifier.onPhotoCircle(colors.surface) else modifier,
         colors = IconButtonDefaults.iconButtonColors(
-            containerColor = if (onPhoto) colors.surface else Color.Transparent,
+            containerColor = Color.Transparent,
             contentColor = if (isFavorite) colors.primary else colors.onSurfaceVariant,
         ),
     ) {

@@ -35,6 +35,9 @@ class InMemoryListingRepository(initial: List<Listing> = emptyList()) : ListingR
     /** Set this to make the single-listing and by-owner streams fail, like Firestore offline. */
     var observeError: Throwable? = null
 
+    /** Set this to make updateListing fail, like a save with no connection. */
+    var updateError: Throwable? = null
+
     private fun failIfAsked() {
         observeError?.let { throw it }
     }
@@ -45,6 +48,7 @@ class InMemoryListingRepository(initial: List<Listing> = emptyList()) : ListingR
     }
 
     override suspend fun updateListing(listing: Listing): Result<Unit> {
+        updateError?.let { return Result.failure(it) }
         listings.update { all -> all.map { if (it.id == listing.id) listing else it } }
         return Result.success(Unit)
     }

@@ -15,14 +15,18 @@ import edu.bu.terriertrade.data.model.MeetSpots
 import edu.bu.terriertrade.data.model.PriceUnit
 import edu.bu.terriertrade.data.model.ServiceMode
 import edu.bu.terriertrade.data.repository.BookLookup
+import edu.bu.terriertrade.data.repository.ChatRepository
 import edu.bu.terriertrade.data.repository.ListingRepository
 import edu.bu.terriertrade.data.repository.PhotoUploader
 import edu.bu.terriertrade.di.appContainer
 import edu.bu.terriertrade.util.Isbn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Holds the New listing form for all four post types, checks it, and saves it through ListingRepository.
+ * Holds the listing form for all four post types, checks it, and saves it through ListingRepository.
+ * The same form edits an existing listing: startEditing loads it, and saving updates it instead of creating one.
  * Scanning a textbook barcode looks the book up with BookLookup and fills in the form.
  * Photos picked on the phone are uploaded with PhotoUploader first, so the listing saves their web URLs.
  */
@@ -30,15 +34,31 @@ class NewListingViewModel(
     private val listingRepository: ListingRepository,
     private val bookLookup: BookLookup,
     private val photoUploader: PhotoUploader,
+    private val chatRepository: ChatRepository,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     var uiState by mutableStateOf(NewListingUiState())
         private set
 
+    // The listing being edited, as it was loaded. Null for a new post.
+    private var editingOriginal: Listing? = null
+
+    // The form right after loading, so leaving the edit screen can ask before throwing edits away
+    private var loadedForm: NewListingUiState? = null
+
+    // The listing saved, but telling the people in its deals failed, so Save changes should still retry
+    private var dealNotesPending = false
+
+    /** True when the student changed something since the listing loaded. Only used while editing. */
+    fun hasUnsavedChanges(): Boolean {
+        val loaded = loadedForm ?: return false
+        return uiState.content() != loaded.content()
+    }
+
     /** Switching type keeps what still makes sense (title, description) and resets the rest. */
     fun onTypeSelect(type: ListingType) {
-        if (type == uiState.type) return
+        if (type == uiState.type || uiState.isEditing) return
         val keepCategory = uiState.category?.takeIf { it in categoriesFor(type) }
         uiState = NewListingUiState(
             type = type,
@@ -111,6 +131,7 @@ class NewListingViewModel(
      * Sets the listing up as a book, then fills in title, author and cover from Open Library.
      */
     fun onIsbnScanned(raw: String) {
+        if (uiState.isEditing && uiState.type != ListingType.ITEM) return
         val isbn = Isbn.normalize(raw)
         if (isbn == null) {
             uiState = uiState.copy(scanMessage = "That isn't a valid ISBN. Check the number on the back cover.", scanFailed = true)
@@ -181,11 +202,60 @@ class NewListingViewModel(
         uiState = uiState.copy(platform = platform, platformError = null)
     }
 
+    // Editing
+
+    /**
+     * Opens [listingId] in the form so its owner can change it. Only active listings can be edited.
+     * Calling it again for the same listing does nothing, so rotating the phone keeps the edits.
+     * After a load error, calling it again is the retry.
+     */
+    fun startEditing(listingId: String) {
+        if (uiState.editingListingId == listingId && uiState.loadError == null) return
+        editingOriginal = null
+        loadedForm = null
+        dealNotesPending = false
+        uiState = NewListingUiState(editingListingId = listingId, isLoadingListing = true)
+
+        viewModelScope.launch {
+            val listing = try {
+                listingRepository.observeListing(listingId).first()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                uiState = uiState.copy(isLoadingListing = false, loadError = LOAD_FAILED_MESSAGE)
+                return@launch
+            }
+            when {
+                listing == null ->
+                    uiState = uiState.copy(isLoadingListing = false, loadError = "This listing is gone.")
+                !listing.isActive ->
+                    uiState = uiState.copy(isLoadingListing = false, loadError = "Sold or removed listings can't be edited.")
+                else -> {
+                    val form = listing.toForm()
+                    editingOriginal = listing
+                    loadedForm = form
+                    uiState = form
+                }
+            }
+        }
+    }
+
     // Posting
 
-    /** Uploads the phone photos, saves the listing when the form is OK, then clears the form and reports the new id. */
+    /**
+     * Uploads the phone photos and saves the form when it's OK.
+     * A new post is created and the form is cleared. An edit updates the existing listing.
+     * [onPosted] gets the listing's id either way.
+     */
     fun post(onPosted: (listingId: String) -> Unit) {
-        if (uiState.isPosting || !validate()) return
+        if (uiState.isPosting || uiState.isLoadingListing) return
+        // Nothing changed, so there's nothing to save or tell anyone. Just close.
+        val editingId = uiState.editingListingId
+        if (editingId != null && !hasUnsavedChanges() && !dealNotesPending) {
+            onPosted(editingId)
+            return
+        }
+        if (!validate()) return
         val form = uiState
         val needsUpload = form.type.allowsPhotos && form.photos.any { !it.isWebUrl() }
         uiState = form.copy(isPosting = true, isUploadingPhotos = needsUpload, submitError = null)
@@ -203,23 +273,61 @@ class NewListingViewModel(
             uiState = uiState.copy(isUploadingPhotos = false)
             val listing = form.toListing(photoUrls)
 
-            listingRepository.createListing(listing)
-                .onSuccess { id ->
-                    uiState = NewListingUiState(
-                        type = form.type,
-                        priceUnit = if (form.type == ListingType.SERVICE) PriceUnit.PER_HOUR else PriceUnit.NONE,
-                        category = if (form.type == ListingType.TICKET) Category.TICKETS else null,
-                        postedMessage = "Posted! \"${listing.title}\" is live.",
-                    )
-                    onPosted(id)
-                }
-                .onFailure { error ->
-                    uiState = uiState.copy(
-                        isPosting = false,
-                        submitError = error.message ?: "Couldn't post your listing. Try again.",
-                    )
-                }
+            val original = editingOriginal
+            if (original == null) create(form, listing, onPosted) else saveChanges(original, listing, onPosted)
         }
+    }
+
+    private suspend fun create(form: NewListingUiState, listing: Listing, onPosted: (String) -> Unit) {
+        listingRepository.createListing(listing)
+            .onSuccess { id ->
+                uiState = NewListingUiState(
+                    type = form.type,
+                    priceUnit = if (form.type == ListingType.SERVICE) PriceUnit.PER_HOUR else PriceUnit.NONE,
+                    category = if (form.type == ListingType.TICKET) Category.TICKETS else null,
+                    postedMessage = "Posted! \"${listing.title}\" is live.",
+                )
+                onPosted(id)
+            }
+            .onFailure { error ->
+                uiState = uiState.copy(
+                    isPosting = false,
+                    submitError = error.message ?: "Couldn't post your listing. Try again.",
+                )
+            }
+    }
+
+    /**
+     * Saves an edit. The form never changes the id, owner, type, status or created date, so those come from the original.
+     * Then anyone with this listing in an open deal gets a note, and has to confirm the deal again.
+     */
+    private suspend fun saveChanges(original: Listing, edited: Listing, onSaved: (String) -> Unit) {
+        val updated = edited.copy(
+            id = original.id,
+            ownerId = original.ownerId,
+            type = original.type,
+            status = original.status,
+            createdAt = original.createdAt,
+        )
+        val saved = listingRepository.updateListing(updated)
+        if (saved.isFailure) {
+            uiState = uiState.copy(isPosting = false, submitError = saved.exceptionOrNull()?.message ?: SAVE_FAILED_MESSAGE)
+            return
+        }
+        editingOriginal = updated
+        loadedForm = uiState
+        dealNotesPending = true
+
+        // Saving again is harmless, so if the deal notes fail, Save changes doubles as the retry
+        chatRepository.noteListingEdited(updated)
+            .onSuccess {
+                dealNotesPending = false
+                uiState = uiState.copy(isPosting = false)
+                onSaved(updated.id)
+            }
+            .onFailure { error ->
+                uiState = uiState.copy(isPosting = false, submitError = error.message ?: SAVE_FAILED_MESSAGE)
+            }
     }
 
     /**
@@ -339,6 +447,8 @@ class NewListingViewModel(
         const val FIX_FIELDS_MESSAGE = "Some details are missing. Check the fields marked in red above."
         const val SCAN_FILLED_MESSAGE = "Title and author filled in from Open Library. You can still edit them."
         const val PHOTOS_FAILED_MESSAGE = "Couldn't upload your photos. Try again."
+        const val SAVE_FAILED_MESSAGE = "Couldn't save your changes. Try again."
+        const val LOAD_FAILED_MESSAGE = "Couldn't open this listing. Check your connection and try again."
 
         /** The categories offered for each post type. Tickets are always TICKETS, so they don't pick one. */
         fun categoriesFor(type: ListingType): List<Category> = when (type) {
@@ -356,7 +466,12 @@ class NewListingViewModel(
 
         val Factory = viewModelFactory {
             initializer {
-                NewListingViewModel(appContainer.listingRepository, appContainer.bookLookup, appContainer.photoUploader)
+                NewListingViewModel(
+                    appContainer.listingRepository,
+                    appContainer.bookLookup,
+                    appContainer.photoUploader,
+                    appContainer.chatRepository,
+                )
             }
         }
     }
@@ -368,3 +483,66 @@ val ListingType.allowsPhotos: Boolean
 
 /** Photos already on the web (book covers, uploaded photos) don't need uploading. */
 private fun String.isWebUrl(): Boolean = startsWith("https://") || startsWith("http://")
+
+/**
+ * Fills the form from a saved listing, the opposite of toListing.
+ * toListing puts "By author" (books) or "Section · Transfer on" (tickets) in front of the description,
+ * so those are split back out into their own fields.
+ */
+private fun Listing.toForm(): NewListingUiState {
+    val firstPart = description.substringBefore("\n\n")
+    val rest = if ("\n\n" in description) description.substringAfter("\n\n") else ""
+    val ticketParts = firstPart.split(" · ")
+
+    val author = firstPart.removePrefix("By ")
+        .takeIf { type == ListingType.ITEM && category == Category.BOOKS && firstPart.startsWith("By ") }
+    val isTicketLine = type == ListingType.TICKET && firstPart.isNotBlank() &&
+            ticketParts.all { it.startsWith("Section ") || it.startsWith("Transfer on ") }
+
+    return NewListingUiState(
+        editingListingId = id,
+        type = type,
+        title = title,
+        price = price.toString(),
+        priceUnit = priceUnit,
+        description = if (author != null || isTicketLine) rest else description,
+        category = category,
+        // Tickets and online services save "Online", which isn't something you pick in the form
+        meetSpot = meetSpot.takeIf { it.isNotBlank() && type != ListingType.TICKET && serviceMode != ServiceMode.ONLINE },
+        photos = photoUrls,
+        condition = condition,
+        author = author.orEmpty(),
+        isbn = isbn,
+        serviceMode = serviceMode,
+        eventDateMillis = eventDateMillis,
+        section = ticketParts
+            .firstOrNull { isTicketLine && it.startsWith("Section ") }
+            ?.removePrefix("Section ")
+            .orEmpty(),
+        quantity = quantity ?: 1,
+        platform = ticketParts
+            .firstOrNull { isTicketLine && it.startsWith("Transfer on ") }
+            ?.removePrefix("Transfer on ")
+            ?.let { label -> TicketPlatform.entries.firstOrNull { it.label == label } },
+    )
+}
+
+/** Only what the student typed and picked, without errors, messages or loading flags. */
+private fun NewListingUiState.content() = NewListingUiState(
+    type = type,
+    title = title,
+    price = price,
+    priceUnit = priceUnit,
+    description = description,
+    category = category,
+    meetSpot = meetSpot,
+    photos = photos,
+    condition = condition,
+    author = author,
+    isbn = isbn,
+    serviceMode = serviceMode,
+    eventDateMillis = eventDateMillis,
+    section = section,
+    quantity = quantity,
+    platform = platform,
+)

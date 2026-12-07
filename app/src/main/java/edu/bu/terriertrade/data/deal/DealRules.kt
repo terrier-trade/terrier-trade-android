@@ -163,10 +163,38 @@ object DealRules {
             DealPlan.End(MessageType.ACTION, messageText = "cancelled the deal", preview = "Deal cancelled")
         }
 
+    /** True when [listingId] is in the deal, either in its items or in changes waiting to be accepted. */
+    fun involves(deal: Deal?, listingId: String): Boolean =
+        deal != null && (
+                deal.items.any { it.listingId == listingId } ||
+                        deal.pending?.items.orEmpty().any { it.listingId == listingId }
+                )
+
+    /**
+     * The owner edited a listing that's in this deal.
+     * Agreed prices stay as they are, so nobody's deal changes behind their back.
+     * Anyone who already tapped Mark as done agreed to the old details, so both have to confirm again.
+     * The version stays the same, so changes waiting to be accepted are still valid.
+     */
+    fun listingEdited(deal: Deal?, listingId: String, listingTitle: String): DealPlan {
+        if (deal == null || !involves(deal, listingId)) {
+            return DealPlan.NotAllowed(NOT_IN_DEAL)
+        }
+        return DealPlan.Change(
+            deal = deal.copy(doneBy = emptyList()),
+            messageType = MessageType.ACTION,
+            messageText = "updated \"$listingTitle\". Check the deal before finishing it.",
+            preview = "Listing updated",
+        )
+    }
+
     /** Same listings at the same prices, in any order. */
     private fun sameItems(a: List<DealItem>, b: List<DealItem>): Boolean =
         a.sortedBy { it.listingId } == b.sortedBy { it.listingId }
 
     private const val NOTHING_TO_ACCEPT = "There are no changes to accept."
     private const val NOTHING_TO_DECLINE = "There are no changes to decline."
+
+    /** Public so the repository can tell "nothing to note" apart from a real failure. */
+    const val NOT_IN_DEAL = "That listing isn't in this deal."
 }

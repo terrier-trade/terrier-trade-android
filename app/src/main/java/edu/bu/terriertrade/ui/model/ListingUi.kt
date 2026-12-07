@@ -39,4 +39,6 @@ data class ListingUi(
     val sellerRating: Double = 0.0,
     /** 0 = New, 1 = Like new, 2 = Good, 3 = Fair. Null for services and tickets. */
     val conditionRank: Int? = null,
+    /** True when the signed-in student posted it, so screens show Edit instead of Request. */
+    val isMine: Boolean = false,
 )
