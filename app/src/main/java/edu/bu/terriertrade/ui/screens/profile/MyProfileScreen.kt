@@ -2,6 +2,7 @@ package edu.bu.terriertrade.ui.screens.profile
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -9,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Inventory2
@@ -27,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.lifecycle.viewmodel.compose.viewModel
+import edu.bu.terriertrade.data.settings.ThemeMode
 import edu.bu.terriertrade.ui.components.buttons.TTSecondaryButton
 import edu.bu.terriertrade.ui.components.feedback.TTBannerTone
 import edu.bu.terriertrade.ui.components.feedback.TTEmptyState
@@ -37,7 +40,9 @@ import edu.bu.terriertrade.ui.components.listing.TTListingRow
 import edu.bu.terriertrade.ui.components.listing.TTMyListingRow
 import edu.bu.terriertrade.ui.components.profile.TTProfileHeaderCard
 import edu.bu.terriertrade.ui.components.profile.TTReviewCard
+import edu.bu.terriertrade.ui.components.layout.TTSectionCard
 import edu.bu.terriertrade.ui.components.selection.TTChipRow
+import edu.bu.terriertrade.ui.components.selection.TTOptionTile
 import edu.bu.terriertrade.ui.model.MyListingUi
 import edu.bu.terriertrade.ui.model.ProfileHeaderUi
 import edu.bu.terriertrade.ui.model.ReviewUi
@@ -67,6 +72,7 @@ fun MyProfileRoute(
         onRetry = viewModel::retry,
         onEditProfileClick = onEditProfileClick,
         onEditListingClick = onEditListingClick,
+        onThemeModeSelect = viewModel::onThemeModeSelect,
         modifier = modifier,
     )
 
@@ -110,6 +116,7 @@ fun MyProfileScreen(
     onRetry: (() -> Unit)? = null,
     onEditProfileClick: () -> Unit = {},
     onEditListingClick: (String) -> Unit = {},
+    onThemeModeSelect: (ThemeMode) -> Unit = {},
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val header = uiState.header
@@ -137,6 +144,7 @@ fun MyProfileScreen(
                 onSignOutClick = onSignOutClick,
                 onEditProfileClick = onEditProfileClick,
                 onEditListingClick = onEditListingClick,
+                onThemeModeSelect = onThemeModeSelect,
             )
         }
     }
@@ -154,6 +162,7 @@ private fun ProfileContent(
     onSignOutClick: () -> Unit,
     onEditProfileClick: () -> Unit,
     onEditListingClick: (String) -> Unit,
+    onThemeModeSelect: (ThemeMode) -> Unit,
 ) {
     val side = Modifier.padding(horizontal = Spacing.lg)
 
@@ -260,12 +269,42 @@ private fun ProfileContent(
         }
 
         item {
+            AppearanceCard(
+                selected = uiState.themeMode,
+                onSelect = onThemeModeSelect,
+                modifier = side.padding(top = Spacing.lg),
+            )
+        }
+
+        item {
             TTSecondaryButton(
                 text = "Sign out",
                 onClick = onSignOutClick,
                 leadingIcon = Icons.AutoMirrored.Outlined.Logout,
                 modifier = side.fillMaxWidth().padding(top = Spacing.lg),
             )
+        }
+    }
+}
+
+/** System, Light or Dark, as three tiles like the post types on New listing. */
+@Composable
+private fun AppearanceCard(
+    selected: ThemeMode,
+    onSelect: (ThemeMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TTSectionCard(modifier = modifier, title = "Appearance", icon = Icons.Outlined.DarkMode) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            ThemeMode.entries.forEach { mode ->
+                TTOptionTile(
+                    title = mode.label,
+                    subtitle = mode.hint,
+                    selected = mode == selected,
+                    onClick = { onSelect(mode) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

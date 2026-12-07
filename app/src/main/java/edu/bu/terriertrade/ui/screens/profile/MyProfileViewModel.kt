@@ -15,6 +15,8 @@ import edu.bu.terriertrade.data.repository.ReviewRepository
 import edu.bu.terriertrade.data.repository.SavedListingsRepository
 import edu.bu.terriertrade.data.repository.UserRepository
 import edu.bu.terriertrade.data.repository.observeUsers
+import edu.bu.terriertrade.data.settings.ThemeMode
+import edu.bu.terriertrade.data.settings.ThemeSettings
 import edu.bu.terriertrade.di.appContainer
 import edu.bu.terriertrade.ui.model.ListingUi
 import edu.bu.terriertrade.ui.model.MyListingUi
@@ -35,6 +37,7 @@ import kotlinx.coroutines.launch
 /**
  * The signed-in student's own profile: who they are, their listings, what they've hearted,
  * and reviews about them. Everything is live from the repositories.
+ * It also holds the Appearance choice (System, Light or Dark), saved through ThemeSettings.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MyProfileViewModel(
@@ -43,6 +46,7 @@ class MyProfileViewModel(
     private val listingRepository: ListingRepository,
     private val savedRepository: SavedListingsRepository,
     private val reviewRepository: ReviewRepository,
+    private val themeSettings: ThemeSettings,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
@@ -53,6 +57,10 @@ class MyProfileViewModel(
 
     init {
         load()
+        // The Appearance card always shows what's saved on the phone
+        viewModelScope.launch {
+            themeSettings.mode.collect { mode -> uiState = uiState.copy(themeMode = mode) }
+        }
     }
 
     /** Starts (or restarts, after an error) listening to the repositories. */
@@ -71,7 +79,7 @@ class MyProfileViewModel(
                 }
                 .collect { data ->
                     uiState = if (data == null) {
-                        MyProfileUiState(isLoading = false, isSignedOut = true)
+                        MyProfileUiState(isLoading = false, isSignedOut = true, themeMode = uiState.themeMode)
                     } else {
                         uiState.copy(
                             isLoading = false,
@@ -121,6 +129,11 @@ class MyProfileViewModel(
     /** The app frame sees currentUserId turn null and goes back to Welcome. */
     fun onSignOut() {
         authRepository.signOut()
+    }
+
+    /** Saves System, Light or Dark. MainActivity reads the same setting, so the whole app switches at once. */
+    fun onThemeModeSelect(mode: ThemeMode) {
+        viewModelScope.launch { themeSettings.setMode(mode) }
     }
 
     fun onToggleSaved(listingId: String) {
@@ -179,6 +192,7 @@ class MyProfileViewModel(
                     listingRepository = appContainer.listingRepository,
                     savedRepository = appContainer.savedListingsRepository,
                     reviewRepository = appContainer.reviewRepository,
+                    themeSettings = appContainer.themeSettings,
                 )
             }
         }
