@@ -178,7 +178,7 @@ object DealRules {
      */
     fun listingEdited(deal: Deal?, listingId: String, listingTitle: String): DealPlan {
         if (deal == null || !involves(deal, listingId)) {
-            return DealPlan.NotAllowed("That listing isn't in this deal.")
+            return DealPlan.NotAllowed(NOT_IN_DEAL)
         }
         return DealPlan.Change(
             deal = deal.copy(doneBy = emptyList()),
@@ -194,4 +194,7 @@ object DealRules {
 
     private const val NOTHING_TO_ACCEPT = "There are no changes to accept."
     private const val NOTHING_TO_DECLINE = "There are no changes to decline."
+
+    /** Public so the repository can tell "nothing to note" apart from a real failure. */
+    const val NOT_IN_DEAL = "That listing isn't in this deal."
 }

@@ -56,4 +56,10 @@ interface ChatRepository {
 
     /** Calls the deal off for both people. Nothing is sold. See DealRules.cancel. */
     suspend fun cancelDeal(chatId: String): Result<Unit>
+
+    /**
+     * After the owner edits [listing], adds a note to each of their open deals that has it,
+     * and makes both people confirm again (DealRules.listingEdited). Other chats are left alone.
+     */
+    suspend fun noteListingEdited(listing: Listing): Result<Unit>
 }
