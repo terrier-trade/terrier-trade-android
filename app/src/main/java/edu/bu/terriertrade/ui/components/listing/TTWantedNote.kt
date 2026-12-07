@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +31,7 @@ enum class TTNoteColor { Yellow, White }
 /**
  * A "Students are looking for" post shown as a taped note, with an optional "I can help" button.
  * Default width is 170dp; pass Modifier.fillMaxWidth() to use it in a full-width list.
+ * Set [evenHeight] when notes sit side by side, so every note is the same height whatever its content.
  */
 @Composable
 fun TTWantedNote(
@@ -38,6 +40,7 @@ fun TTWantedNote(
     tilt: Float = 0f,
     color: TTNoteColor = TTNoteColor.Yellow,
     onHelp: (() -> Unit)? = null,
+    evenHeight: Boolean = false,
 ) {
     val isYellow = color == TTNoteColor.Yellow
     val background = if (isYellow) TTTheme.colors.stickyNote else MaterialTheme.colorScheme.surface
@@ -62,6 +65,8 @@ fun TTWantedNote(
                 text = post.title,
                 style = MaterialTheme.typography.titleMedium,
                 color = textColor,
+                // Short titles still take two lines in a row of notes, so the notes line up
+                minLines = if (evenHeight) 2 else 1,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -69,16 +74,28 @@ fun TTWantedNote(
                 text = post.budgetLabel,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "${post.postedBy} · ${post.postedAgo}",
                 style = MaterialTheme.typography.bodySmall,
                 color = textColor.copy(alpha = 0.7f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            if (post.isMine) {
-                TTTag(text = "Your post")
-            } else if (onHelp != null) {
-                TTSecondaryButton(text = "I can help", onClick = onHelp)
+            if (post.isMine || onHelp != null) {
+                // The button and the smaller "Your post" tag get the same height, so notes side by side match
+                Box(
+                    modifier = Modifier.heightIn(min = Spacing.touchTarget),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (post.isMine) {
+                        TTTag(text = "Your post")
+                    } else if (onHelp != null) {
+                        TTSecondaryButton(text = "I can help", onClick = onHelp)
+                    }
+                }
             }
         }
         // Tape strip at the top
