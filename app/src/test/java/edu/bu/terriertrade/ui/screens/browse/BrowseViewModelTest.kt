@@ -209,4 +209,23 @@ class BrowseViewModelTest {
 
         assertNull(vm.uiState.openChatId)
     }
+
+    @Test
+    fun ownPosts_areMarkedAsMine() {
+        // The fake auth is signed in as "alex"
+        listingRepo.listings.update {
+            it + Listing(
+                id = "mine", ownerId = "alex", type = ListingType.ITEM, title = "Desk lamp", price = 12,
+                category = Category.FURNITURE, condition = Condition.GOOD, createdAt = hoursAgo(6),
+            ) + Listing(
+                id = "w-mine", ownerId = "alex", type = ListingType.WANTED, title = "Bike lock", price = 15,
+                category = Category.OTHER, createdAt = hoursAgo(7),
+            )
+        }
+
+        val state = viewModel().uiState
+
+        assertEquals(listOf("mine"), state.listings.filter { it.isMine }.map { it.id })
+        assertEquals(listOf("w-mine"), state.wanted.filter { it.isMine }.map { it.id })
+    }
 }

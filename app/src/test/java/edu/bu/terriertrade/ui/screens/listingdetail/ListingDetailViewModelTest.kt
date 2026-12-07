@@ -134,4 +134,24 @@ class ListingDetailViewModelTest {
         assertNull(vm.uiState.openChatId)
         assertFalse(vm.uiState.isRequesting)
     }
+
+    @Test
+    fun othersListing_offersRequestNotEdit() {
+        val vm = viewModel().apply { load("book-1") }
+
+        assertFalse(vm.uiState.listing!!.isMine)
+        assertFalse(vm.uiState.canEdit)
+    }
+
+    @Test
+    fun ownSoldListing_cantBeEdited() {
+        listingRepo.listings.update { all ->
+            all.map { if (it.id == "lamp-1") it.copy(status = ListingStatus.SOLD) else it }
+        }
+
+        val vm = viewModel().apply { load("lamp-1") }
+
+        assertTrue(vm.uiState.listing!!.isMine)
+        assertFalse(vm.uiState.canEdit)
+    }
 }
