@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import edu.bu.terriertrade.ui.components.buttons.TTBackButton
+import edu.bu.terriertrade.ui.components.buttons.TTBackButtonStyle
 import edu.bu.terriertrade.ui.components.buttons.TTFavoriteButton
 import edu.bu.terriertrade.ui.components.buttons.TTPrimaryButton
 import edu.bu.terriertrade.ui.components.feedback.TTEmptyState
@@ -165,7 +166,7 @@ private fun ListingDetailContent(
                         .padding(Spacing.lg),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    TTBackButton(onClick = onBack)
+                    TTBackButton(onClick = onBack, style = TTBackButtonStyle.OnPhoto)
                     TTFavoriteButton(isFavorite = isFavorite, onToggle = onToggleFavorite, onPhoto = true)
                 }
             }
