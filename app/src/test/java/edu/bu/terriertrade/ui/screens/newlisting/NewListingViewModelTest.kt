@@ -1,11 +1,13 @@
 package edu.bu.terriertrade.ui.screens.newlisting
 
+import edu.bu.terriertrade.data.fake.FakeChatRepository
 import edu.bu.terriertrade.data.model.Category
 import edu.bu.terriertrade.data.model.Condition
 import edu.bu.terriertrade.data.model.ListingType
 import edu.bu.terriertrade.data.model.PriceUnit
 import edu.bu.terriertrade.data.model.ServiceMode
 import edu.bu.terriertrade.testing.MainDispatcherRule
+import edu.bu.terriertrade.testing.TestAuthRepository
 import edu.bu.terriertrade.testing.TestBookLookup
 import edu.bu.terriertrade.testing.TestListingRepository
 import edu.bu.terriertrade.testing.TestPhotoUploader
@@ -28,12 +30,13 @@ class NewListingViewModelTest {
     private val repo = TestListingRepository()
     private val books = TestBookLookup()
     private val photos = TestPhotoUploader()
+    private val chats = FakeChatRepository(TestAuthRepository())
 
     /** A fixed "now" so ticket dates don't depend on when the test runs. */
     private val now = 1_800_000_000_000L
     private val tomorrow = now + 24 * 60 * 60 * 1000L
 
-    private fun filledIn() = NewListingViewModel(repo, books, photos).apply {
+    private fun filledIn() = NewListingViewModel(repo, books, photos, chats).apply {
         onTitleChange("  Desk chair ")
         onPriceChange("40")
         onDescriptionChange("Adjustable height")
@@ -46,7 +49,7 @@ class NewListingViewModelTest {
 
     @Test
     fun emptyForm_showsEveryError() {
-        val vm = NewListingViewModel(repo, books, photos)
+        val vm = NewListingViewModel(repo, books, photos, chats)
         assertFalse(vm.validate())
         with(vm.uiState) {
             assertEquals("Give your listing a title", titleError)
@@ -72,7 +75,7 @@ class NewListingViewModelTest {
 
     @Test
     fun editingAField_clearsItsError() {
-        val vm = NewListingViewModel(repo, books, photos)
+        val vm = NewListingViewModel(repo, books, photos, chats)
         vm.validate()
         vm.onTitleChange("Desk chair")
         assertNull(vm.uiState.titleError)
@@ -80,7 +83,7 @@ class NewListingViewModelTest {
 
     @Test
     fun photos_capAtFive_andRemoveWorks() {
-        val vm = NewListingViewModel(repo, books, photos)
+        val vm = NewListingViewModel(repo, books, photos, chats)
         vm.onPhotosPicked(listOf("a", "b", "c"))
         vm.onPhotosPicked(listOf("d", "e", "f", "g"))
         assertEquals(listOf("a", "b", "c", "d", "e"), vm.uiState.photos)
@@ -122,7 +125,7 @@ class NewListingViewModelTest {
 
     @Test
     fun post_invalidForm_doesNotSave() {
-        NewListingViewModel(repo, books, photos).post { }
+        NewListingViewModel(repo, books, photos, chats).post { }
         assertEquals(0, repo.createCalls)
     }
 
@@ -196,7 +199,7 @@ class NewListingViewModelTest {
 
     @Test
     fun scan_fillsInTheBook() {
-        val vm = NewListingViewModel(repo, books, photos)
+        val vm = NewListingViewModel(repo, books, photos, chats)
         vm.onScanClick()
         assertTrue(vm.uiState.showScanner)
 
@@ -218,7 +221,7 @@ class NewListingViewModelTest {
 
     @Test
     fun scan_invalidIsbn_staysOpenWithError() {
-        val vm = NewListingViewModel(repo, books, photos)
+        val vm = NewListingViewModel(repo, books, photos, chats)
         vm.onScanClick()
 
         vm.onIsbnScanned("12345")
@@ -231,7 +234,7 @@ class NewListingViewModelTest {
     @Test
     fun scan_bookNotFound_keepsFormAndWarns() {
         books.result = Result.failure(Exception("We couldn't find ISBN 9780262046305. Fill in the details yourself."))
-        val vm = NewListingViewModel(repo, books, photos).apply { onTitleChange("My book") }
+        val vm = NewListingViewModel(repo, books, photos, chats).apply { onTitleChange("My book") }
 
         vm.onIsbnScanned("9780262046305")
 
@@ -245,7 +248,7 @@ class NewListingViewModelTest {
 
     @Test
     fun post_scannedBook_savesIsbnAndAuthor() {
-        val vm = NewListingViewModel(repo, books, photos).apply {
+        val vm = NewListingViewModel(repo, books, photos, chats).apply {
             onIsbnScanned("9780262046305")
             onPriceChange("35")
             onDescriptionChange("Highlighting in ch. 2")
@@ -290,7 +293,7 @@ class NewListingViewModelTest {
 
     // Services
 
-    private fun serviceFilledIn() = NewListingViewModel(repo, books, photos).apply {
+    private fun serviceFilledIn() = NewListingViewModel(repo, books, photos, chats).apply {
         onTypeSelect(ListingType.SERVICE)
         onTitleChange("CS 330 tutoring")
         onPriceChange("20")
@@ -327,7 +330,7 @@ class NewListingViewModelTest {
 
     // Tickets
 
-    private fun ticketFilledIn() = NewListingViewModel(repo, books,photos,  now = { now }).apply {
+    private fun ticketFilledIn() = NewListingViewModel(repo, books, photos, chats, now = { now }).apply {
         onTypeSelect(ListingType.TICKET)
         onTitleChange("BU Hockey vs Boston College")
         onEventDateChange(tomorrow)
@@ -339,7 +342,7 @@ class NewListingViewModelTest {
 
     @Test
     fun ticket_emptyForm_showsTicketErrors() {
-        val vm = NewListingViewModel(repo, books, photos, now = { now }).apply { onTypeSelect(ListingType.TICKET) }
+        val vm = NewListingViewModel(repo, books, photos, chats, now = { now }).apply { onTypeSelect(ListingType.TICKET) }
         assertFalse(vm.validate())
         with(vm.uiState) {
             assertEquals("Enter the event", titleError)
@@ -391,7 +394,7 @@ class NewListingViewModelTest {
 
     @Test
     fun wanted_needsBudget_butNotMeetSpot() {
-        val vm = NewListingViewModel(repo, books, photos).apply {
+        val vm = NewListingViewModel(repo, books, photos, chats).apply {
             onTypeSelect(ListingType.WANTED)
             onTitleChange("Math tutor for MA 124")
             onCategorySelect(Category.TUTORING)
@@ -403,7 +406,7 @@ class NewListingViewModelTest {
 
     @Test
     fun wanted_post_savesBudgetAsPrice() {
-        val vm = NewListingViewModel(repo, books, photos).apply {
+        val vm = NewListingViewModel(repo, books, photos, chats).apply {
             onTypeSelect(ListingType.WANTED)
             onTitleChange("Math tutor for MA 124")
             onCategorySelect(Category.TUTORING)

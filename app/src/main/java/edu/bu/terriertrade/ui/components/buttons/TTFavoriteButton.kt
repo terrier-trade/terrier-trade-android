@@ -15,7 +15,8 @@ import edu.bu.terriertrade.ui.preview.TTPreviewColumn
 
 /**
  * Heart button: red filled when favorited, grey outline when not.
- * Set [onPhoto] to put it on a filled circle with a shadow, matching the back button on photos. */
+ * Set [onPhoto] to put it on a filled circle with a shadow, matching the back button on photos.
+ */
 @Composable
 fun TTFavoriteButton(
     isFavorite: Boolean,

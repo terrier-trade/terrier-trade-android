@@ -62,6 +62,14 @@ data class NewListingUiState(
     /** True while phone photos are uploading, before the listing itself is saved. */
     val isUploadingPhotos: Boolean = false,
 
+    // Editing an existing listing
+    /** The listing being edited, or null for a new post. */
+    val editingListingId: String? = null,
+    /** True while the listing being edited loads into the form. */
+    val isLoadingListing: Boolean = false,
+    /** Why the listing can't be edited: gone, sold, or no connection. */
+    val loadError: String? = null,
+
     // Textbook scanning
     val showScanner: Boolean = false,
     val isLookingUpBook: Boolean = false,
@@ -82,10 +90,13 @@ data class NewListingUiState(
             ListingType.WANTED -> false
         }
 
+    val isEditing: Boolean get() = editingListingId != null
+
     val postButtonText: String
-        get() = when (type) {
-            ListingType.TICKET -> if (quantity == 1) "Post 1 ticket" else "Post $quantity tickets"
-            ListingType.WANTED -> "Post wanted note"
+        get() = when {
+            isEditing -> "Save changes"
+            type == ListingType.TICKET -> if (quantity == 1) "Post 1 ticket" else "Post $quantity tickets"
+            type == ListingType.WANTED -> "Post wanted note"
             else -> "Post listing"
         }
 }
