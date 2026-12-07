@@ -143,6 +143,8 @@ fun TTListingRow(
                             style = MaterialTheme.typography.labelLarge,
                             color = TTTheme.colors.success,
                         )
+                    } else if (listing.isMine) {
+                        TTTag(text = "Your listing")
                     } else if (onRequest != null) {
                         TTPrimaryButton(text = "Request", onClick = onRequest)
                     }

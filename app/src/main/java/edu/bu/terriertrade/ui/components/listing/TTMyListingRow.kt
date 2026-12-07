@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +39,7 @@ import edu.bu.terriertrade.ui.theme.TTTheme
 
 /**
  * One of your own listings on your profile: what it is, Live or Sold,
- * and buttons to mark it sold or remove it. Tapping the row opens it.
+ * and buttons to edit it, mark it sold or remove it. Tapping the row opens it.
  */
 @Composable
 fun TTMyListingRow(
@@ -48,6 +49,7 @@ fun TTMyListingRow(
     onMarkSold: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    onEdit: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -97,6 +99,11 @@ fun TTMyListingRow(
             }
             StatusBadge(isSold = isSold)
             if (!isSold) {
+                if (onEdit != null) {
+                    IconButton(onClick = onEdit) {
+                        Icon(Icons.Outlined.Edit, contentDescription = "Edit ${listing.title}", tint = colors.onSurfaceVariant)
+                    }
+                }
                 IconButton(onClick = onMarkSold) {
                     Icon(Icons.Outlined.CheckCircle, contentDescription = "Mark ${listing.title} as sold", tint = colors.primary)
                 }

@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.update
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -45,7 +44,7 @@ class ListingDetailViewModelTest {
     private val userRepo = InMemoryUserRepository(listOf(User(id = "maya", name = "Maya Rao", verified = true)))
     private val savedRepo = InMemorySavedRepository()
     private val chatRepo = FakeChatRepository(auth)
-    private fun viewModel() = ListingDetailViewModel(listingRepo, userRepo, savedRepo, chatRepo)
+    private fun viewModel() = ListingDetailViewModel(listingRepo, userRepo, savedRepo, chatRepo, auth)
 
     @Test
     fun load_knownId_showsListingAndSeller() {
@@ -121,14 +120,18 @@ class ListingDetailViewModelTest {
         assertNull(vm.uiState.openChatId)
     }
 
-    /** Requesting your own listing shows the reason and opens nothing. */
+    /** Your own listing offers Edit instead of Request, and a request does nothing. */
     @Test
-    fun requestingOwnListing_showsError() {
+    fun ownListing_canBeEdited_andRequestDoesNothing() {
         val vm = viewModel().apply { load("lamp-1") }
+
+        assertTrue(vm.uiState.listing!!.isMine)
+        assertTrue(vm.uiState.canEdit)
 
         vm.onRequest()
 
-        assertNotNull(vm.uiState.requestError)
+        assertNull(vm.uiState.requestError)
         assertNull(vm.uiState.openChatId)
+        assertFalse(vm.uiState.isRequesting)
     }
 }

@@ -16,6 +16,7 @@ fun NavGraphBuilder.profileScreens(navController: NavHostController) {
         MyProfileRoute(
             onListingClick = { listingId -> navController.navigate(Routes.listingDetail(listingId)) },
             onEditProfileClick = { navController.navigate(Routes.EDIT_PROFILE) },
+            onEditListingClick = { id -> navController.navigate(Routes.editListing(id)) },
         )
     }
     composable(Routes.EDIT_PROFILE) {

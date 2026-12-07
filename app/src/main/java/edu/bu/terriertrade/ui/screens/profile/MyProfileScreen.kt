@@ -51,6 +51,7 @@ fun MyProfileRoute(
     onListingClick: (listingId: String) -> Unit,
     modifier: Modifier = Modifier,
     onEditProfileClick: () -> Unit = {},
+    onEditListingClick: (listingId: String) -> Unit = {},
     viewModel: MyProfileViewModel = viewModel(factory = MyProfileViewModel.Factory),
 ) {
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
@@ -65,6 +66,7 @@ fun MyProfileRoute(
         onSignOutClick = { confirmSignOut = true },
         onRetry = viewModel::retry,
         onEditProfileClick = onEditProfileClick,
+        onEditListingClick = onEditListingClick,
         modifier = modifier,
     )
 
@@ -107,6 +109,7 @@ fun MyProfileScreen(
     onSignOutClick: () -> Unit = {},
     onRetry: (() -> Unit)? = null,
     onEditProfileClick: () -> Unit = {},
+    onEditListingClick: (String) -> Unit = {},
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val header = uiState.header
@@ -133,6 +136,7 @@ fun MyProfileScreen(
                 onToggleSaved = onToggleSaved,
                 onSignOutClick = onSignOutClick,
                 onEditProfileClick = onEditProfileClick,
+                onEditListingClick = onEditListingClick,
             )
         }
     }
@@ -149,6 +153,7 @@ private fun ProfileContent(
     onToggleSaved: (String) -> Unit,
     onSignOutClick: () -> Unit,
     onEditProfileClick: () -> Unit,
+    onEditListingClick: (String) -> Unit,
 ) {
     val side = Modifier.padding(horizontal = Spacing.lg)
 
@@ -212,6 +217,7 @@ private fun ProfileContent(
                         onMarkSold = { onMarkSold(item.listing.id) },
                         onRemove = { onRemoveClick(item) },
                         modifier = side,
+                        onEdit = { onEditListingClick(item.listing.id) },
                     )
                 }
             }

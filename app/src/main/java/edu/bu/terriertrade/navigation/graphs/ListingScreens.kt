@@ -37,6 +37,7 @@ fun NavGraphBuilder.listingScreens(navController: NavHostController) {
             onBack = { navController.popBackStack() },
             onOpenChat = { chatId -> navController.navigate(Routes.chat(chatId)) },
             onSellerClick = { sellerId -> navController.navigate(Routes.userProfile(sellerId)) },
+            onEdit = { id -> navController.navigate(Routes.editListing(id)) },
         )
     }
     composable(

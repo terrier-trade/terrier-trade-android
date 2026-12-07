@@ -65,7 +65,7 @@ class BrowseViewModelTest {
     private val auth = FakeAuthRepository()
     private val chatRepo = FakeChatRepository(auth)
 
-    private fun viewModel() = BrowseViewModel(listingRepo, userRepo, savedRepo, chatRepo, now = { now })
+    private fun viewModel() = BrowseViewModel(listingRepo, userRepo, savedRepo, chatRepo, auth, now = { now })
     private fun BrowseViewModel.titles() = uiState.listings.map { it.title }
 
     @Test
