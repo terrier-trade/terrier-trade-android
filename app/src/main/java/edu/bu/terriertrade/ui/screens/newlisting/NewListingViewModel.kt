@@ -47,6 +47,9 @@ class NewListingViewModel(
     // The form right after loading, so leaving the edit screen can ask before throwing edits away
     private var loadedForm: NewListingUiState? = null
 
+    // The listing saved, but telling the people in its deals failed, so Save changes should still retry
+    private var dealNotesPending = false
+
     /** True when the student changed something since the listing loaded. Only used while editing. */
     fun hasUnsavedChanges(): Boolean {
         val loaded = loadedForm ?: return false
@@ -210,6 +213,7 @@ class NewListingViewModel(
         if (uiState.editingListingId == listingId && uiState.loadError == null) return
         editingOriginal = null
         loadedForm = null
+        dealNotesPending = false
         uiState = NewListingUiState(editingListingId = listingId, isLoadingListing = true)
 
         viewModelScope.launch {
@@ -244,7 +248,14 @@ class NewListingViewModel(
      * [onPosted] gets the listing's id either way.
      */
     fun post(onPosted: (listingId: String) -> Unit) {
-        if (uiState.isPosting || uiState.isLoadingListing || !validate()) return
+        if (uiState.isPosting || uiState.isLoadingListing) return
+        // Nothing changed, so there's nothing to save or tell anyone. Just close.
+        val editingId = uiState.editingListingId
+        if (editingId != null && !hasUnsavedChanges() && !dealNotesPending) {
+            onPosted(editingId)
+            return
+        }
+        if (!validate()) return
         val form = uiState
         val needsUpload = form.type.allowsPhotos && form.photos.any { !it.isWebUrl() }
         uiState = form.copy(isPosting = true, isUploadingPhotos = needsUpload, submitError = null)
@@ -305,10 +316,12 @@ class NewListingViewModel(
         }
         editingOriginal = updated
         loadedForm = uiState
+        dealNotesPending = true
 
         // Saving again is harmless, so if the deal notes fail, Save changes doubles as the retry
         chatRepository.noteListingEdited(updated)
             .onSuccess {
+                dealNotesPending = false
                 uiState = uiState.copy(isPosting = false)
                 onSaved(updated.id)
             }

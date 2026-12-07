@@ -154,13 +154,42 @@ class EditListingViewModelTest {
     }
 
     @Test
-    fun save_withoutChanges_keepsTheDescriptionAsItWas() {
+    fun save_withoutChanges_closesWithoutSaving() {
+        var closedWith: String? = null
+        val before = repo.listings.value
+
+        editing("b1").post { closedWith = it }
+
+        assertEquals("b1", closedWith)
+        assertEquals(before, repo.listings.value)
+        assertTrue(photos.uploaded.isEmpty())
+    }
+
+    @Test
+    fun save_keepsTheAuthorAndTicketLineAsTheyWere() {
         // Saving must not add "By author" or the ticket line a second time
-        editing("b1").post { }
-        editing("t1").post { }
+        editing("b1").apply { onPriceChange("30") }.post { }
+        editing("t1").apply { onPriceChange("20") }.post { }
 
         assertEquals(book.description, saved("b1").description)
         assertEquals(ticket.description, saved("t1").description)
+    }
+
+    @Test
+    fun save_withoutChanges_postsNoDealNote() = runTest {
+        val nina = TestAuthRepository().apply { currentUserId.value = "nina" }
+        val ninaChats = FakeChatRepository(nina)
+        val tutoring = Listing(
+            id = "l4", ownerId = "nina", type = ListingType.SERVICE, title = "CS 330 tutoring", price = 20,
+            priceUnit = PriceUnit.PER_HOUR, category = Category.TUTORING, serviceMode = ServiceMode.ONLINE,
+            meetSpot = "Online",
+        )
+        repo.listings.update { it + tutoring }
+        val before = ninaChats.observeMessages("c_nina").first().size
+
+        NewListingViewModel(repo, TestBookLookup(), photos, ninaChats).apply { startEditing("l4") }.post { }
+
+        assertEquals(before, ninaChats.observeMessages("c_nina").first().size)
     }
 
     @Test
