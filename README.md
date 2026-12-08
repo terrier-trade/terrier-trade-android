@@ -6,9 +6,19 @@ Terrier Trade is an Android app where Boston University students can list things
 
 > Final project for CS 501 Mobile Application Development (Fall 2026).
 
+**[Watch the demo video](docs/final/terrier-trade-final-demo.mp4)** · **[Read the final paper](Terrier_Trade_Final_Project_Report.pdf)**
+
+| Browse | Barcode scan | Listing | Push notification |
+|---|---|---|---|
+| <img src="docs/screenshots/browse.png" width="200" alt="Browse screen with categories, wanted notes and fresh listings"> | <img src="docs/screenshots/barcode-scan.png" width="200" alt="Scanning a textbook barcode with the camera"> | <img src="docs/screenshots/listing.png" width="200" alt="Listing page filled in from Open Library"> | <img src="docs/screenshots/push-notification.png" width="200" alt="Push notification arriving while the app is closed"> |
+
+| Deal sheet | Notifications | Review | Dark mode |
+|---|---|---|---|
+| <img src="docs/screenshots/deal-sheet.png" width="200" alt="Deal sheet showing what each student gets and gives"> | <img src="docs/screenshots/notifications.png" width="200" alt="Notifications screen listing messages and deal updates"> | <img src="docs/screenshots/review.png" width="200" alt="Rating the other student after a finished deal"> | <img src="docs/screenshots/dark-mode.png" width="200" alt="Profile screen in dark mode with the Appearance setting"> |
+
 ## Team
 
-- Priya Bajaria
+- Priya Dilip Bajaria
 - Jerin Joseph (scrum master)
 
 ## Problem
@@ -22,6 +32,9 @@ Buying and selling at BU is spread across Facebook groups, Marketplace and group
 | Proposal | [Report](docs/proposal/terrier-trade-proposal-report.pdf), [Slides](docs/proposal/terrier-trade-proposal-slides.pdf) |
 | Project Update 1 | [Slides](docs/update-1/project-update-1-slides.pdf), [Demo video](docs/update-1/project-update-1-demo.mp4) |
 | Project Update 2 | [Slides](docs/update-2/project-update-2-slides.pdf), [Demo video](docs/update-2/project-update-2-demo.mp4) |
+| Final submission | [Paper](Terrier_Trade_Final_Project_Report.pdf), [Demo video](docs/final/terrier-trade-final-demo.mp4) |
+
+The final submission is the `v1.0` release on `main`.
 
 ## Features
 
@@ -62,36 +75,135 @@ Buying and selling at BU is spread across Facebook groups, Marketplace and group
 | Nov 24 | Project Update 2 |
 | Dec 8 | Final submission and showcase |
 
-## Status and next steps
+## Architecture
 
-The full trade loop works end to end: request, chat, deal, done, review. Planned before the final submission:
+The app uses MVVM with one rule: screens never talk to Firebase. Each layer only knows the one below it, through interfaces.
 
-- Delete a chat, report a listing or user, and block a user
-- A message when a save is waiting for the connection
-- An accessibility pass
+```
+UI (Jetpack Compose)          XRoute owns the ViewModel, XScreen only draws XUiState
+      | events   ^ state
+ViewModels                    one per screen, hold XUiState, never import Firebase
+      | calls    ^ Flow / Result
+Repository interfaces         ListingRepository, ChatRepository, ReviewRepository, ...
+      | implemented by
+Implementations               Firestore, Auth, Storage, Room cache, Open Library, DataStore, fakes
 
-## Setup
+Business rules (plain Kotlin) DealRules, RequestRules, ReviewRules, DealMath, NotificationRules
+Server (Cloud Functions)      onNewMessage and onNewReview send push notifications
+```
 
-Requirements: the latest stable Android Studio, its bundled JDK, and an emulator or phone on Android 8.0 (API 26) or newer.
+- **Dependency injection:** `di/AppContainer.kt` creates every repository once. ViewModels get them through a `Factory`, and tests swap in fakes.
+- **Reading listings:** Firestore → Room (`CachedListingRepository`) → ViewModel → screen. Screens always read from Room, so they keep working offline.
+- **Changing a deal:** ViewModel → `ChatRepository` → one Firestore transaction that reads the latest deal, asks `DealRules` what to do, and saves the deal and its chat message together.
+- **Notifications:** while the app runs, `NotificationWatcher` listens to Firestore. When it's closed, a Cloud Function sends a push and `TTMessagingService` shows the same notification.
 
-1. In Android Studio choose **File > New > Project from Version Control** and paste `https://github.com/terrier-trade/terrier-trade-android`.
-2. Ask a teammate for `google-services.json` and put it in the `app` folder. It is gitignored and must never be committed.
-3. Wait for Gradle sync to finish. If Android Studio asks for a JDK, pick the bundled one.
-4. Choose the `app` run configuration and press Run.
-5. Sign up with a @bu.edu email and open the verification link. Firestore only lets verified BU accounts read or write (see `firestore.rules`).
+| Firestore path | Contents |
+|---|---|
+| `users/{uid}` | Profile and rating totals, with `saved` (hearted listings) and `devices` (push tokens) underneath |
+| `listings/{id}` | Type, title, price, category, condition, photos, status (ACTIVE, SOLD, REMOVED) |
+| `chats/{id}` | The two participants, last message and the open deal, with `messages` underneath |
+| `reviews/{promptId_reviewerUid}` | Stars, tags and text, one per person per finished deal |
 
-To try a full trade, run two emulators signed in as two different students. Push notifications need a **Google APIs** or **Google Play** system image (they use Google Play services), and they don't arrive after **Force stop** or Android Studio's Stop button. Swiping the app away is fine.
+The final paper explains the design decisions and implementation challenges in more detail.
 
-Running the app needs nothing else: the Cloud Functions already run on the team's Firebase project, and each phone saves its own push token when you sign in.
+## Status
 
-Useful Gradle commands (use `./gradlew` on macOS and Linux):
+Complete. The full trade loop works end to end: sign up, post, request, chat, deal, done and review.
+
+**Known limitations:** either person in a chat can update the chat document directly (full server-side deal checks would need Cloud Functions), two requests at the exact same moment could create two chats, and push notifications don't arrive after a force stop.
+
+**Future work:** deal checks in Cloud Functions, one fixed chat per pair of students, report, block and delete chat, and links to payment apps from a finished deal.
+
+## Setup, build and run
+
+### Requirements
+
+| Tool | Version |
+|---|---|
+| Android Studio | Latest stable (the project uses Android Gradle Plugin 9.4 and Gradle 9.8) |
+| JDK | The one bundled with Android Studio (17 or newer) |
+| Android SDK | Platform 37 (compileSdk and targetSdk 37), installed from **Tools > SDK Manager** |
+| Device | Emulator or phone on Android 8.0 (API 26) or newer. Use a **Google APIs** or **Google Play** image for push notifications |
+| Kotlin | 2.4, downloaded by Gradle |
+| Git | Any recent version |
+
+### 1. Get the code
+
+```
+git clone https://github.com/terrier-trade/terrier-trade-android.git
+```
+
+Or in Android Studio choose **File > New > Project from Version Control** and paste the same URL.
+
+### 2. Add the Firebase config
+
+The app needs a `google-services.json` in the `app` folder (`app/google-services.json`). It is gitignored and must never be committed.
+
+- **Team members:** ask a teammate for the file from the `terrier-trade` Firebase project.
+- **Anyone else:** create your own Firebase project and download its file (see "Using your own Firebase project" below).
+
+Without this file the build stops with "File google-services.json is missing".
+
+### 3. Build and run in Android Studio
+
+1. Open the project folder and wait for **Gradle sync** to finish. If Android Studio asks for a JDK, pick the bundled one.
+2. Create an emulator in **Tools > Device Manager**: any Pixel phone with an API 35 or 36 **Google Play** image works well.
+3. Choose the `app` run configuration and the emulator, then press **Run**.
+
+### 4. Build from the command line
+
+Android Studio writes the SDK location to `local.properties` on first open. Without Android Studio, set the `ANDROID_HOME` environment variable to your Android SDK folder instead.
+
+From the project folder (use `./gradlew` on macOS and Linux):
+
+```
+.\gradlew assembleDebug        builds the debug APK
+.\gradlew installDebug         builds it and installs it on the running emulator or phone
+```
+
+The APK is saved to `app/build/outputs/apk/debug/app-debug.apk`.
+
+### 5. First run
+
+1. Sign up with a `@bu.edu` email and accept the community rules.
+2. Open the verification link from the email (check Junk too), then tap continue in the app.
+3. To try a full trade, run two emulators signed in as two different students.
+
+Push notifications need a **Google APIs** or **Google Play** system image, and they don't arrive after **Force stop** or Android Studio's Stop button. Swiping the app away is fine. Running the app needs nothing else: the Cloud Functions already run on the team's Firebase project, and each phone saves its own push token when you sign in.
+
+### Gradle commands
 
 | Command | What it does |
 |---|---|
-| `.\gradlew testDebugUnitTest` | Runs every unit test |
-| `.\gradlew connectedDebugAndroidTest` | Runs the Compose UI tests on the running emulator or phone |
 | `.\gradlew assembleDebug` | Builds the debug APK |
 | `.\gradlew installDebug` | Builds and installs on the running emulator or phone |
+| `.\gradlew testDebugUnitTest` | Runs every unit test (no emulator needed) |
+| `.\gradlew connectedDebugAndroidTest` | Runs the Compose UI tests on a running, unlocked emulator |
+| `.\gradlew clean` | Deletes build output, useful when a build acts strangely |
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| "File google-services.json is missing" | Put the file in `app/` (step 2) |
+| "SDK location not found" | Open the project once in Android Studio, or set `ANDROID_HOME` |
+| Gradle asks for a different JDK | **Settings > Build Tools > Gradle > Gradle JDK**, pick the bundled JDK |
+| "Failed to find target android-37" | Install Android SDK Platform 37 in the SDK Manager |
+| Signed up but can't get in | Open the verification link, then tap continue. The app only lets verified accounts in |
+| No push notifications when the app is closed | Use a Google APIs or Google Play image, allow notifications, and swipe the app away instead of force stopping it |
+| UI tests fail with "No compose hierarchies found" | Wake and unlock the emulator before running them |
+
+### Using your own Firebase project
+
+The app needs a Firebase project because it has no private API keys of its own. To set one up:
+
+1. Create a project in the [Firebase console](https://console.firebase.google.com) and add an Android app with the package name `edu.bu.terriertrade`. Download its `google-services.json` into `app/`.
+2. **Authentication:** enable the Email/Password sign-in method.
+3. **Firestore:** create a database, then publish `firestore.rules` from this repo.
+4. **Storage:** create the default bucket (this needs the Blaze plan), then publish `storage.rules`.
+5. **Push notifications (optional):** deploy the Cloud Functions as described below. Everything else works without them.
+
+Sign-up only accepts `@bu.edu` addresses, so you need a BU email to create an account.
 
 ### Backend (Cloud Functions and rules)
 
@@ -109,6 +221,13 @@ even when the app is closed, and shows it with the same notifications and bell a
 
 ## Testing
 
+**354 automated tests, all passing:** 321 unit tests and 33 Compose UI tests.
+
+| Command | Runs | Report |
+|---|---|---|
+| `.\gradlew testDebugUnitTest` | 321 unit tests, no emulator needed | `app/build/reports/tests/testDebugUnitTest/index.html` |
+| `.\gradlew connectedDebugAndroidTest` | 33 Compose UI tests on a running, unlocked emulator | `app/build/reports/androidTests/connected/debug/index.html` |
+
 Rules, mappers and ViewModels are plain Kotlin and run against fake repositories, so the unit tests finish in seconds without Firebase.
 
 | Area | Main test files |
@@ -124,7 +243,7 @@ Rules, mappers and ViewModels are plain Kotlin and run against fake repositories
 | Appearance setting | `MyProfileViewModelTest` |
 
 The Compose UI tests run the real screens and ViewModels on an emulator or phone, with the in-memory repositories from
-`data/fake` in place of Firebase. Run them with `.\gradlew connectedDebugAndroidTest`.
+`data/fake` in place of Firebase, so they never touch the real database.
 
 | Screen | Compose UI test | What it checks |
 |---|---|---|
@@ -146,7 +265,13 @@ The Compose UI tests run the real screens and ViewModels on an emulator or phone
 - Push tokens are saved at `users/{uid}/devices` and only you can read or change yours. Signing out deletes the phone's token, so it stops getting that account's notifications.
 - Deal changes run in a Firestore transaction through `DealRules`, and the UI disables actions that aren't allowed and says why.
 - `google-services.json` and `local.properties` are gitignored. Open Library needs no API key.
-- The camera is only used when scanning, and there are no payments in the app.
+- The camera is only used when scanning, photos are picked with the system photo picker (no storage permission), and there are no payments in the app.
+
+### Data use
+
+- **What's stored:** your name, major, year, bio and meeting spot, your listings and photos, your chats and deals, reviews, and one push token per phone. Your email is used to sign in but is not saved in your public profile.
+- **Who can see it:** other verified BU students see profiles, listings and reviews. Chats are visible only to their two people. Saved listings and push tokens are private.
+- **On the phone:** a Room cache of listings, the appearance setting in DataStore, and which notifications were already shown.
 
 ## Project structure
 
@@ -192,7 +317,8 @@ app/src/androidTest/java/edu/bu/terriertrade/
   ui/screens/              Compose UI tests, one per screen: SignInTest, BrowseTest, ListingDetailTest,
                            PostListingTest, EditListingTest, ChatTest, MyProfileTest
 
-docs/                      proposal, update slides and demo videos
+docs/                      proposal, update slides, demo videos (final demo in docs/final) and README screenshots
+Terrier_Trade_Final_Project_Report.pdf   final paper
 firestore.rules            Firestore security rules
 storage.rules              Firebase Storage security rules for listing photos
 functions/                 Cloud Functions that send push notifications (index.js)
@@ -226,3 +352,34 @@ Each screen package has the same parts:
 | In-app notifications and the bell | Priya | `notifications/`, `ui/screens/notifications/` |
 | Chats, requests, deals, reviews, editing listings | Jerin | `navigation/graphs/ChatScreens.kt`, `ui/screens/chats/`, `ui/screens/chat/`, `data/deal/`, `data/review/` |
 | Push notifications, appearance setting | Jerin | `notifications/PushTokens.kt`, `notifications/TTMessagingService.kt`, `notifications/PushPayload.kt`, `functions/`, `data/settings/` |
+
+## Outside resources and licenses
+
+| Resource | Used for | License or terms |
+|---|---|---|
+| [Open Library Books API](https://openlibrary.org/developers/api) | Book title, author and cover from an ISBN | Open Library terms of use, no API key |
+| [Firebase](https://firebase.google.com/docs) (Auth, Firestore, Storage, Cloud Messaging, Cloud Functions) | Accounts, data, photos and push notifications | Google APIs Terms of Service |
+| Android Jetpack (Compose, Material 3, Navigation, Room, DataStore, CameraX) | UI, navigation, offline cache, settings, camera | Apache License 2.0 |
+| [ML Kit Barcode Scanning](https://developers.google.com/ml-kit/vision/barcode-scanning) | Reading textbook barcodes | ML Kit Terms of Service |
+| [Retrofit](https://github.com/square/retrofit) | Calling the Open Library API | Apache License 2.0 |
+| [Coil](https://github.com/coil-kt/coil) | Loading images | Apache License 2.0 |
+| Material Icons (`material-icons-core`, `material-icons-extended`) | Icons | Apache License 2.0 |
+| [Barlow and Barlow Condensed](https://fonts.google.com/specimen/Barlow) | App fonts | SIL Open Font License 1.1 |
+
+Sample data in `data/fake/SampleData.kt` is made up for previews and tests. The app code itself is coursework for CS 501 and is not published under an open-source license.
+
+## Generative AI use
+
+**Tool:** Claude (chat), model Opus 5.5, by Anthropic.
+
+We set the requirements for each feature, decided the scope and split the work between us. We used Claude to explain approaches, suggest implementation plans and help debug, then reviewed each plan, asked for changes where it didn't fit our app, and decided what to build. Some of our own ideas needed correcting along the way, for example we moved listing photos from a Google Drive idea to Firebase Storage after comparing the two.
+
+We built and tested every change ourselves on two emulators before committing it, and each one went through pull request review. Testing on devices caught issues the plans had missed, such as deal notes being posted when nothing had changed. We also set up the Firebase project, published the security rules and deployed the Cloud Functions.
+
+Typical uses:
+
+- **Explanations:** why we use Firebase Cloud Messaging (FCM) for notifications, and when Firestore updates the Room cache.
+- **Design approaches:** the best use of notifications in the app, and what should happen to an open deal when its listing is edited.
+- **Debugging approaches:** why Browse went blank offline, and what to check when push notifications only arrived while the app was open.
+
+We only kept what we understood, could explain and had tested ourselves, and we never shared student data or passwords with AI tools. Representative prompts are in section 6 of the [final paper](Terrier_Trade_Final_Project_Report.pdf).
