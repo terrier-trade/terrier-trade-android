@@ -68,7 +68,7 @@ The full trade loop works end to end: request, chat, deal, done, review. Planned
 
 - Delete a chat, report a listing or user, and block a user
 - A message when a save is waiting for the connection
-- More UI tests and an accessibility pass
+- An accessibility pass
 
 ## Setup
 
@@ -119,10 +119,22 @@ Rules, mappers and ViewModels are plain Kotlin and run against fake repositories
 | Reviews | `ReviewRulesTest`, `FakeReviewRepositoryTest`, `ChatViewModelReviewTest` |
 | Room offline cache | `CachedListingRepositoryTest`, `ListingEntityMappersTest` |
 | Sign up, sign in, profiles, listings, photo uploads | `SignUpViewModelTest`, `LoginViewModelTest`, `EditProfileViewModelTest`, `NewListingViewModelTest`, `BrowseViewModelTest`, ... |
-| Compose UI test | `androidTest/.../PostListingTest`: post a listing, empty form, save fails |
 | Editing listings | `EditListingViewModelTest`, `FakeChatRepositoryListingEditedTest`, plus the `listingEdited` tests in `DealRulesTest` |
 | Notifications and push | `NotificationRulesTest`, `PushPayloadTest` |
 | Appearance setting | `MyProfileViewModelTest` |
+
+The Compose UI tests run the real screens and ViewModels on an emulator or phone, with the in-memory repositories from
+`data/fake` in place of Firebase. Run them with `.\gradlew connectedDebugAndroidTest`.
+
+| Screen | Compose UI test | What it checks |
+|---|---|---|
+| Sign in | `SignInTest` | Missing fields, non-BU email refused, signing in, wrong password, Create account tab |
+| Browse | `BrowseTest` | Search, nothing found, "Your listing" on your own post, Request opens a chat, opening a listing |
+| Listing page | `ListingDetailTest` | Request starts a deal, Edit instead of Request on your own listing, sold can't be edited, saving with the heart |
+| New listing | `PostListingTest` | Posting an item, empty form, save fails |
+| Edit listing | `EditListingTest` | Form filled in, saving changes, nothing changed, Discard changes?, sold blocked, open deal keeps its price and gets a note |
+| Chat and deal sheet | `ChatTest` | Sending a message, accepting and declining changes, cancelling a deal, rating a finished deal |
+| Profile | `MyProfileTest` | Edit, mark sold, remove, Appearance, sign out |
 
 ## Privacy and security
 
@@ -176,7 +188,9 @@ app/src/test/java/edu/bu/terriertrade/
   (everything else)        mirrors the main packages: a test lives in the package of the code it tests
 
 app/src/androidTest/java/edu/bu/terriertrade/
-  ui/screens/newlisting/   PostListingTest (Compose UI test)
+  testing/                 helpers for finding and tapping things, and small test doubles (UiTestAuthRepository, ...)
+  ui/screens/              Compose UI tests, one per screen: SignInTest, BrowseTest, ListingDetailTest,
+                           PostListingTest, EditListingTest, ChatTest, MyProfileTest
 
 docs/                      proposal, update slides and demo videos
 firestore.rules            Firestore security rules
