@@ -52,6 +52,9 @@ logs/
 hs_err_pid*
 replay_pid*
 
+# Cloud Functions packages (npm install recreates them)
+node_modules/
+
 # Firebase emulator data and debug logs
 .firebase/
 firebase-debug.log
