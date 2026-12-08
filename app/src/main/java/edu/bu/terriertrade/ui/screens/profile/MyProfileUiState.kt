@@ -1,5 +1,6 @@
 package edu.bu.terriertrade.ui.screens.profile
 
+import edu.bu.terriertrade.data.settings.ThemeMode
 import edu.bu.terriertrade.ui.model.ListingUi
 import edu.bu.terriertrade.ui.model.MyListingUi
 import edu.bu.terriertrade.ui.model.ProfileHeaderUi
@@ -26,6 +27,8 @@ data class MyProfileUiState(
     /** A short note after an action, like "Marked as sold". */
     val message: String? = null,
     val errorMessage: String? = null,
+    /** System, Light or Dark, shown in the Appearance card. */
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
 ) {
     val liveCount: Int get() = myListings.count { !it.isSold }
 

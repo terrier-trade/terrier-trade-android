@@ -159,22 +159,48 @@ class NotificationWatcher(
     }
 
     private fun chatSeen(me: String, chatId: String): Long? =
-        prefs.getLong("chat_${me}_$chatId", -1L).takeIf { it >= 0 }
+        prefs.getLong(chatKey(me, chatId), -1L).takeIf { it >= 0 }
 
     private fun setChatSeen(me: String, chatId: String, time: Long) =
-        prefs.edit { putLong("chat_${me}_$chatId", time) }
+        prefs.edit { putLong(chatKey(me, chatId), time) }
 
     private fun reviewsSeen(me: String): Long? =
-        prefs.getLong("reviews_$me", -1L).takeIf { it >= 0 }
+        prefs.getLong(reviewsKey(me), -1L).takeIf { it >= 0 }
 
     private fun setReviewsSeen(me: String, time: Long) =
-        prefs.edit { putLong("reviews_$me", time) }
+        prefs.edit { putLong(reviewsKey(me), time) }
 
-    private companion object {
-        const val PREFS = "notifications"
-        const val NAME_TIMEOUT_MS = 3_000L
+    companion object {
+        private const val PREFS = "notifications"
+        private const val NAME_TIMEOUT_MS = 3_000L
 
         // Phones' clocks differ a little, so "before the app started" allows a few minutes
-        const val CLOCK_SLACK_MS = 5 * 60_000L
+        private const val CLOCK_SLACK_MS = 5 * 60_000L
+
+        // Shared with TTMessagingService: a push and this watcher use the same "seen up to" marks,
+        // so the same message or review is never announced twice.
+
+        fun wasChatSeen(context: Context, me: String, chatId: String, time: Long): Boolean =
+            prefsOf(context).getLong(chatKey(me, chatId), -1L) >= time
+
+        fun markChatSeen(context: Context, me: String, chatId: String, time: Long) {
+            val prefs = prefsOf(context)
+            if (prefs.getLong(chatKey(me, chatId), -1L) < time) prefs.edit { putLong(chatKey(me, chatId), time) }
+        }
+
+        fun wasReviewSeen(context: Context, me: String, time: Long): Boolean =
+            prefsOf(context).getLong(reviewsKey(me), -1L) >= time
+
+        fun markReviewsSeen(context: Context, me: String, time: Long) {
+            val prefs = prefsOf(context)
+            if (prefs.getLong(reviewsKey(me), -1L) < time) prefs.edit { putLong(reviewsKey(me), time) }
+        }
+
+        private fun prefsOf(context: Context) =
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+        private fun chatKey(me: String, chatId: String) = "chat_${me}_$chatId"
+
+        private fun reviewsKey(me: String) = "reviews_$me"
     }
 }

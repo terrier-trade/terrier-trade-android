@@ -22,6 +22,8 @@ import edu.bu.terriertrade.data.repository.PhotoUploader
 import edu.bu.terriertrade.data.repository.ReviewRepository
 import edu.bu.terriertrade.data.repository.SavedListingsRepository
 import edu.bu.terriertrade.data.repository.UserRepository
+import edu.bu.terriertrade.data.settings.DataStoreThemeSettings
+import edu.bu.terriertrade.data.settings.ThemeSettings
 
 /**
  * Creates every repository once and hands them to ViewModels (manual dependency injection).
@@ -39,6 +41,7 @@ interface AppContainer {
     val bookLookup: BookLookup
     val photoUploader: PhotoUploader
     val networkMonitor: NetworkMonitor
+    val themeSettings: ThemeSettings
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -61,6 +64,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
     override val listingRepository: ListingRepository = CachedListingRepository(
         remote = FirestoreListingRepository(),
         dao = database.listingDao(),
+        // A lambda, because networkMonitor is created further down
+        isOnline = { networkMonitor.isOnlineNow() },
     )
 
     override val savedListingsRepository: SavedListingsRepository = FirestoreSavedListingsRepository()
@@ -76,4 +81,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
     override val photoUploader: PhotoUploader = FirebasePhotoUploader(context)
 
     override val networkMonitor: NetworkMonitor = NetworkMonitor(context.applicationContext)
+
+    // System, Light or Dark, saved on the phone
+    override val themeSettings: ThemeSettings = DataStoreThemeSettings(context)
 }

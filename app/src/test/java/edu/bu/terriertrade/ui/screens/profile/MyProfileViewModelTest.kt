@@ -8,12 +8,14 @@ import edu.bu.terriertrade.data.model.ListingType
 import edu.bu.terriertrade.data.model.Review
 import edu.bu.terriertrade.data.model.ReviewTag
 import edu.bu.terriertrade.data.model.User
+import edu.bu.terriertrade.data.settings.ThemeMode
 import edu.bu.terriertrade.testing.InMemoryListingRepository
 import edu.bu.terriertrade.testing.InMemoryReviewRepository
 import edu.bu.terriertrade.testing.InMemorySavedRepository
 import edu.bu.terriertrade.testing.InMemoryUserRepository
 import edu.bu.terriertrade.testing.MainDispatcherRule
 import edu.bu.terriertrade.testing.TestAuthRepository
+import edu.bu.terriertrade.testing.TestThemeSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -65,7 +67,9 @@ class MyProfileViewModelTest {
         ),
     )
 
-    private fun viewModel() = MyProfileViewModel(auth, users, listings, saved, reviews, now = { now })
+    private val theme = TestThemeSettings()
+
+    private fun viewModel() = MyProfileViewModel(auth, users, listings, saved, reviews, theme, now = { now })
 
     @Test
     fun header_showsWhoYouAre() {
@@ -164,5 +168,22 @@ class MyProfileViewModelTest {
         val vm = viewModel()
         vm.onSignOut()
         assertEquals(1, auth.signOutCalls)
+    }
+
+    @Test
+    fun appearance_showsTheSavedChoice() {
+        theme.mode.value = ThemeMode.DARK
+
+        assertEquals(ThemeMode.DARK, viewModel().uiState.themeMode)
+    }
+
+    @Test
+    fun appearance_pickingOne_savesIt() {
+        val vm = viewModel()
+
+        vm.onThemeModeSelect(ThemeMode.LIGHT)
+
+        assertEquals(ThemeMode.LIGHT, theme.mode.value)
+        assertEquals(ThemeMode.LIGHT, vm.uiState.themeMode)
     }
 }

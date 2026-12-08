@@ -32,7 +32,8 @@ class NetworkMonitor(context: Context) {
         awaitClose { connectivityManager.unregisterNetworkCallback(callback) }
     }.distinctUntilChanged()
 
-    private fun isOnlineNow(): Boolean {
+    /** Whether the phone has internet right now. The cache uses it to tell a real empty answer from an offline one. */
+    fun isOnlineNow(): Boolean {
         val network = connectivityManager.activeNetwork ?: return false
         val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)

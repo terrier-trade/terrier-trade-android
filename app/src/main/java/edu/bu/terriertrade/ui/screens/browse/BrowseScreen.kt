@@ -212,6 +212,8 @@ private fun BrowseFeed(
                             tilt = if (index % 2 == 0) -1.5f else 1.5f,
                             color = if (index % 2 == 0) TTNoteColor.Yellow else TTNoteColor.White,
                             onHelp = { onHelpClick(post.id) },
+                            // Every note the same height, so the strip doesn't grow and shrink while swiping
+                            evenHeight = true,
                         )
                     }
                 }

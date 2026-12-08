@@ -36,6 +36,8 @@ Buying and selling at BU is spread across Facebook groups, Marketplace and group
 - After a finished deal, each person can leave one review with stars, tags and a short note
 - Browse, listing pages and profiles keep working offline from a Room cache
 - Every screen has loading, empty, error and offline states, with Try again
+- Notifications for new messages, deal changes and reviews, with Accept and Decline right on a suggested change. They arrive even when the app is closed
+- Appearance setting on your profile: System, Light or Dark
 
 ## Tech Stack
 
@@ -44,6 +46,8 @@ Buying and selling at BU is spread across Facebook groups, Marketplace and group
 - Firebase Auth (verified @bu.edu email) and Cloud Firestore (listings, profiles, chats, deals, reviews)
 - Firebase Storage for listing photos, compressed on the phone before upload
 - Room for the offline listing cache
+- Firebase Cloud Messaging and Cloud Functions (Node.js) for push notifications when the app is closed
+- DataStore for the appearance setting
 - Open Library API through Retrofit, for book details from an ISBN
 - CameraX and ML Kit for barcode scanning
 - Coil for images
@@ -62,7 +66,6 @@ Buying and selling at BU is spread across Facebook groups, Marketplace and group
 
 The full trade loop works end to end: request, chat, deal, done, review. Planned before the final submission:
 
-- Notifications (the bell currently opens a placeholder screen)
 - Delete a chat, report a listing or user, and block a user
 - A message when a save is waiting for the connection
 - More UI tests and an accessibility pass
@@ -77,7 +80,9 @@ Requirements: the latest stable Android Studio, its bundled JDK, and an emulator
 4. Choose the `app` run configuration and press Run.
 5. Sign up with a @bu.edu email and open the verification link. Firestore only lets verified BU accounts read or write (see `firestore.rules`).
 
-To try a full trade, run two emulators signed in as two different students.
+To try a full trade, run two emulators signed in as two different students. Push notifications need a **Google APIs** or **Google Play** system image (they use Google Play services), and they don't arrive after **Force stop** or Android Studio's Stop button. Swiping the app away is fine.
+
+Running the app needs nothing else: the Cloud Functions already run on the team's Firebase project, and each phone saves its own push token when you sign in.
 
 Useful Gradle commands (use `./gradlew` on macOS and Linux):
 
@@ -87,6 +92,20 @@ Useful Gradle commands (use `./gradlew` on macOS and Linux):
 | `.\gradlew connectedDebugAndroidTest` | Runs the Compose UI tests on the running emulator or phone |
 | `.\gradlew assembleDebug` | Builds the debug APK |
 | `.\gradlew installDebug` | Builds and installs on the running emulator or phone |
+
+### Backend (Cloud Functions and rules)
+
+Only needed when changing `functions/` or the rules. It also needs the Editor or Owner role on the Firebase project.
+
+1. Install Node.js LTS and the Firebase CLI: `npm install -g firebase-tools`, then `firebase login`.
+   On Windows, if PowerShell blocks `npm`, run `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` once.
+2. Install the function's packages: `cd functions`, then `npm install`. `node_modules` is gitignored.
+3. Deploy from the repo root: `firebase deploy --only functions`. `.firebaserc` already points at the project.
+4. Rules are published by pasting `firestore.rules` and `storage.rules` into the Firebase console and pressing Publish.
+
+How push notifications work: when a chat message or review is created in Firestore, `functions/index.js` sends a push
+to the other person's phones (their tokens are saved at `users/{uid}/devices/{token}`). `TTMessagingService` receives it,
+even when the app is closed, and shows it with the same notifications and bell as the in-app `NotificationWatcher`.
 
 ## Testing
 
@@ -102,6 +121,8 @@ Rules, mappers and ViewModels are plain Kotlin and run against fake repositories
 | Sign up, sign in, profiles, listings, photo uploads | `SignUpViewModelTest`, `LoginViewModelTest`, `EditProfileViewModelTest`, `NewListingViewModelTest`, `BrowseViewModelTest`, ... |
 | Compose UI test | `androidTest/.../PostListingTest`: post a listing, empty form, save fails |
 | Editing listings | `EditListingViewModelTest`, `FakeChatRepositoryListingEditedTest`, plus the `listingEdited` tests in `DealRulesTest` |
+| Notifications and push | `NotificationRulesTest`, `PushPayloadTest` |
+| Appearance setting | `MyProfileViewModelTest` |
 
 ## Privacy and security
 
@@ -110,6 +131,7 @@ Rules, mappers and ViewModels are plain Kotlin and run against fake repositories
 - Saved listings are private, and a chat can only be read by its two people. Messages can be created but never edited.
 - Each person can review each finished deal once, with 1 to 5 stars and up to 300 characters (`isReviewOfMyFinishedDeal`).
 - `storage.rules` lets verified BU students view listing photos, and only lets you upload images under 5 MB into your own folder.
+- Push tokens are saved at `users/{uid}/devices` and only you can read or change yours. Signing out deletes the phone's token, so it stops getting that account's notifications.
 - Deal changes run in a Firestore transaction through `DealRules`, and the UI disables actions that aren't allowed and says why.
 - `google-services.json` and `local.properties` are gitignored. Open Library needs no API key.
 - The camera is only used when scanning, and there are no payments in the app.
@@ -131,6 +153,9 @@ app/src/main/java/edu/bu/terriertrade/
     review/                review rules (ReviewRules)
     fake/                  in-memory repositories and SampleData, for tests and previews
     network/               NetworkMonitor for the offline banner
+    settings/              the appearance setting (ThemeSettings), saved with DataStore
+  notifications/           in-app NotificationWatcher, notification rules, the bell inbox,
+                           and push: PushTokens, TTMessagingService, PushPayload
   navigation/              Routes, NavHost, bottom bar, sign-in redirects
     graphs/                one file of screens per feature area
   ui/
@@ -142,6 +167,7 @@ app/src/main/java/edu/bu/terriertrade/
                            buttons, inputs, selection, feedback, layout, listing, profile
     preview/               PreviewData and TTPreviewColumn, used only by @Preview functions
     screens/               one package per screen: auth, browse, listingdetail, newlisting (new and edit listing),
+                           chats, chat (with the deal and review sheets), notifications, profile, placeholder
   util/                    email, password and ISBN checks, price and time formatting
 
 app/src/test/java/edu/bu/terriertrade/
@@ -155,6 +181,8 @@ app/src/androidTest/java/edu/bu/terriertrade/
 docs/                      proposal, update slides and demo videos
 firestore.rules            Firestore security rules
 storage.rules              Firebase Storage security rules for listing photos
+functions/                 Cloud Functions that send push notifications (index.js)
+firebase.json, .firebaserc  Firebase CLI config for deploying the functions
 ```
 
 ### How a screen is built
@@ -181,4 +209,6 @@ Each screen package has the same parts:
 | Browse, new listing, listing detail, ISBN scan | Priya | `navigation/graphs/ListingScreens.kt`, `ui/screens/browse/`, `ui/screens/newlisting/`, `ui/screens/listingdetail/`, `data/openlibrary/` |
 | Profiles and saved listings | Priya | `navigation/graphs/ProfileScreens.kt`, `ui/screens/profile/` |
 | Offline cache and screen states | Priya | `data/local/`, `ui/common/`, `ui/components/feedback/` |
-| Chats, requests, deals, reviews, notifications | Jerin | `navigation/graphs/ChatScreens.kt`, `ui/screens/chats/`, `ui/screens/chat/`, `data/deal/`, `data/review/` |
+| In-app notifications and the bell | Priya | `notifications/`, `ui/screens/notifications/` |
+| Chats, requests, deals, reviews, editing listings | Jerin | `navigation/graphs/ChatScreens.kt`, `ui/screens/chats/`, `ui/screens/chat/`, `data/deal/`, `data/review/` |
+| Push notifications, appearance setting | Jerin | `notifications/PushTokens.kt`, `notifications/TTMessagingService.kt`, `notifications/PushPayload.kt`, `functions/`, `data/settings/` |

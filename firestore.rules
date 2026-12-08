@@ -56,6 +56,12 @@ service cloud.firestore {
       allow read, write: if isMe(uid);
     }
 
+    // Push tokens for your phones: only you can see or change them.
+    // The Cloud Functions read them with admin access to send notifications.
+    match /users/{uid}/devices/{token} {
+      allow read, write: if isMe(uid);
+    }
+
     // Listings: any student can read, only the owner can create or edit.
     // The one exception: the other person in a finished deal can mark it sold.
     match /listings/{listingId} {

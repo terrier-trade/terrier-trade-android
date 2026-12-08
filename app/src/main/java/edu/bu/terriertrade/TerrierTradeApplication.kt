@@ -6,6 +6,7 @@ import edu.bu.terriertrade.di.DefaultAppContainer
 import edu.bu.terriertrade.notifications.AppVisibility
 import edu.bu.terriertrade.notifications.NotificationInbox
 import edu.bu.terriertrade.notifications.NotificationWatcher
+import edu.bu.terriertrade.notifications.PushTokens
 import edu.bu.terriertrade.notifications.TTNotifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,10 @@ class TerrierTradeApplication : Application() {
 
     /** The list behind the notifications bell. */
     lateinit var inbox: NotificationInbox
+        private set
+
+    /** Saves this phone's push token, so the Cloud Functions can reach it while the app is closed. */
+    lateinit var pushTokens: PushTokens
         private set
 
     /** Lives as long as the app process. Used for work that isn't tied to one screen. */
@@ -40,5 +45,9 @@ class TerrierTradeApplication : Application() {
             inbox = inbox,
             scope = appScope,
         ).start()
+
+        // Push notifications for when the app is closed (see TTMessagingService and functions/)
+        pushTokens = PushTokens(auth = container.authRepository, scope = appScope)
+        pushTokens.start()
     }
 }

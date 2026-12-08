@@ -70,7 +70,7 @@ class CachedListingRepositoryTest {
         assertTrue(repository.observeActiveListings().first().isEmpty())
     }
 
-    /** An empty answer (often Firestore offline with nothing cached) doesn't wipe saved listings. */
+    /** Offline, an empty answer (often Firestore with nothing cached) doesn't wipe saved listings. */
     @Test
     fun emptyRemote_keepsSavedListings() = runTest {
         dao.upsert(book.toEntity())
@@ -79,6 +79,30 @@ class CachedListingRepositoryTest {
 
         assertEquals("book-1", shown.single().id)
         assertNotNull(dao.rows.value["book-1"])
+    }
+
+    /** Online, an empty answer is real (the last listing sold), so the saved feed is cleared. */
+    @Test
+    fun emptyRemote_whileOnline_clearsSavedListings() = runTest {
+        dao.upsert(book.toEntity())
+        val online = CachedListingRepository(remote, dao, isOnline = { true })
+
+        val shown = online.observeActiveListings().first { it.isEmpty() }
+
+        assertTrue(shown.isEmpty())
+        assertNull(dao.rows.value["book-1"])
+    }
+
+    /** The same for one student's listings: online, empty means they have none left. */
+    @Test
+    fun emptyRemoteForOwner_whileOnline_clearsTheirSavedListings() = runTest {
+        dao.upsert(book.toEntity())
+        val online = CachedListingRepository(remote, dao, isOnline = { true })
+
+        val shown = online.observeListingsByOwner("maya").first { it.isEmpty() }
+
+        assertTrue(shown.isEmpty())
+        assertNull(dao.rows.value["book-1"])
     }
 
     /** A listing that sold drops out of the saved feed on the next fresh answer. */
